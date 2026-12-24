@@ -3,6 +3,8 @@ import { config } from './config.js';
 import { connectDb, disconnectDb } from './db.js';
 import { seedDatabase } from './seed.js';
 import { createMatchSimulator } from './simulator/matchSimulator.js';
+import { createEventBus } from './realtime/eventBus.js';
+import { createWsHub } from './realtime/wsHub.js';
 import { createApp } from './app.js';
 
 async function start() {
@@ -11,23 +13,32 @@ async function start() {
 
   await seedDatabase();
 
+  const eventBus = createEventBus();
   const simulators = new Map();
-  const demoSimulator = createMatchSimulator({ matchId: 'demo' });
-  simulators.set('demo', demoSimulator);
 
-  const app = createApp({
-    getSimulator: (matchId) => {
-      if (!simulators.has(matchId)) {
-        simulators.set(matchId, createMatchSimulator({ matchId }));
-      }
-      return simulators.get(matchId);
-    },
-  });
+  const getSimulator = (matchId) => {
+    if (!simulators.has(matchId)) {
+      simulators.set(
+        matchId,
+        createMatchSimulator({
+          matchId,
+          onBall: async (ball, snapshot) => {
+            await eventBus.publish(ball.matchId, { type: 'ball', ...ball });
+            await eventBus.publish(ball.matchId, { type: 'scorecard', match: snapshot });
+          },
+        })
+      );
+    }
+    return simulators.get(matchId);
+  };
 
+  const demoSimulator = getSimulator('demo');
+  const app = createApp({ getSimulator });
   const server = http.createServer(app);
+  const wsHub = createWsHub({ server, eventBus });
 
   server.listen(config.port, () => {
-    console.log(`[server] Krikbuzz Live API listening on http://localhost:${config.port}`);
+    console.log(`[server] Krikbuzz Live API + WS listening on http://localhost:${config.port}`);
     demoSimulator.start();
     console.log(`[simulator] Demo match live loop started (${config.simIntervalMs}ms cadence)`);
   });
@@ -35,6 +46,8 @@ async function start() {
   const shutdown = async (signal) => {
     console.log(`[server] ${signal} received, shutting down...`);
     demoSimulator.stop();
+    await wsHub.close();
+    await eventBus.close();
     server.close(async () => {
       await disconnectDb();
       process.exit(0);
