@@ -16,9 +16,8 @@ if (nodeEnv === 'production' && jwtSecret === 'dev-only-jwt-secret-change-me') {
 
 const rawInterval = Number(process.env.SIM_INTERVAL_MS || 2500);
 // Spec: at least one ball every 3 seconds (hard cap at 3000ms)
-const simIntervalMs = Number.isFinite(rawInterval) && rawInterval > 0
-  ? Math.min(rawInterval, 3000)
-  : 2500;
+const simIntervalMs =
+  Number.isFinite(rawInterval) && rawInterval > 0 ? Math.min(rawInterval, 3000) : 2500;
 
 export const config = {
   nodeEnv,
@@ -34,6 +33,7 @@ export const config = {
   },
   demoMaxOvers: Math.max(1, Number(process.env.DEMO_MAX_OVERS || 10)),
   simIntervalMs,
+  ballTtlSeconds: Number(process.env.BALL_TTL_SECONDS || 6 * 60 * 60),
   gemini: {
     apiKey: process.env.GEMINI_API_KEY || '',
     model: process.env.GEMINI_MODEL || 'gemini-2.0-flash',

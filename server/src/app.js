@@ -17,7 +17,7 @@ export function createApp({ UserModel } = {}) {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/health', healthRouter);
-  app.use('/api/auth', UserModel ? createAuthRouter({ UserModel }) : createAuthRouter());
+  app.use('/api/auth', createAuthRouter({ UserModel }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

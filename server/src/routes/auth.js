@@ -31,7 +31,7 @@ export function createAuthRouter({ UserModel = User } = {}) {
       }
 
       const passwordHash = await hashPassword(password);
-      // Security: always force role to "fan"; ignore any client-supplied role
+      // Always assign "fan" on signup so clients cannot self-promote to admin
       const user = await UserModel.create({
         email,
         name,
@@ -39,17 +39,11 @@ export function createAuthRouter({ UserModel = User } = {}) {
         role: 'fan',
       });
 
-      const safeUser = user.toSafeJSON ? user.toSafeJSON() : {
-        id: user._id.toString(),
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        createdAt: user.createdAt,
-      };
+      const safeUser = user.toSafeJSON();
       const token = signToken(safeUser);
       return res.status(201).json({ token, user: safeUser });
     } catch (err) {
-      if (err && err.code === 11000) {
+      if (err?.code === 11000) {
         return res.status(409).json({ error: 'Email is already registered' });
       }
       return next(err);
@@ -65,24 +59,17 @@ export function createAuthRouter({ UserModel = User } = {}) {
         return res.status(400).json({ error: 'Email and password are required' });
       }
 
-      const query = UserModel.findOne({ email });
-      const user = typeof query?.select === 'function' ? await query.select('+passwordHash') : await query;
+      const user = await UserModel.findOne({ email }).select('+passwordHash');
       if (!user) {
         return res.status(401).json({ error: 'Invalid email or password' });
       }
 
-      const ok = await verifyPassword(password, user.passwordHash);
-      if (!ok) {
+      const isValid = await verifyPassword(password, user.passwordHash);
+      if (!isValid) {
         return res.status(401).json({ error: 'Invalid email or password' });
       }
 
-      const safeUser = user.toSafeJSON ? user.toSafeJSON() : {
-        id: user._id.toString(),
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        createdAt: user.createdAt,
-      };
+      const safeUser = user.toSafeJSON();
       const token = signToken(safeUser);
       return res.json({ token, user: safeUser });
     } catch (err) {
@@ -96,5 +83,3 @@ export function createAuthRouter({ UserModel = User } = {}) {
 
   return router;
 }
-
-export const authRouter = createAuthRouter();

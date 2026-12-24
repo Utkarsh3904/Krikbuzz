@@ -1,6 +1,9 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 
+/**
+ * Signs an HS256 JWT containing the user's id, identity, and role.
+ */
 export function signToken(user) {
   return jwt.sign(
     {
@@ -17,6 +20,9 @@ export function signToken(user) {
   );
 }
 
+/**
+ * Verifies an HS256 JWT and returns the normalized user object.
+ */
 export function verifyToken(token) {
   const payload = jwt.verify(token, config.jwtSecret, {
     algorithms: ['HS256'],

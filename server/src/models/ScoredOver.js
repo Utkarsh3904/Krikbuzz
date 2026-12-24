@@ -15,9 +15,6 @@ const scoredOverSchema = new mongoose.Schema({
   scoredAt: { type: Date, default: Date.now },
 });
 
-scoredOverSchema.index(
-  { matchId: 1, cycle: 1, innings: 1, over: 1 },
-  { unique: true }
-);
+scoredOverSchema.index({ matchId: 1, cycle: 1, innings: 1, over: 1 }, { unique: true });
 
 export const ScoredOver = mongoose.model('ScoredOver', scoredOverSchema);

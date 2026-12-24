@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
+import { config } from '../config.js';
 
-const BALL_TTL_SECONDS = 6 * 60 * 60; // 6 hours
+const BALL_TTL_SECONDS = config.ballTtlSeconds;
 
 const ballSchema = new mongoose.Schema({
   matchId: { type: String, required: true, index: true },

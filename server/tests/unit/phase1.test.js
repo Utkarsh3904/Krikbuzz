@@ -20,15 +20,11 @@ function createFakeUserModel() {
   let seq = 1;
 
   return {
-    async findOne(filter) {
+    findOne(filter) {
       const user = byEmail.get(filter.email) || null;
-      if (!user) return null;
-      return {
-        ...user,
-        select() {
-          return this;
-        },
-      };
+      const promise = Promise.resolve(user);
+      promise.select = () => promise;
+      return promise;
     },
     async create(doc) {
       if (byEmail.has(doc.email)) {
@@ -135,36 +131,41 @@ describe('Phase 1: Password & JWT helpers', () => {
 describe('Phase 1: Mongoose schemas & critical indexes', () => {
   it('defines a 6-hour TTL index on Ball.createdAt and unique (matchId, seq)', () => {
     const indexes = Ball.schema.indexes();
-    const ttlIndex = indexes.find(([spec, opts]) => spec.createdAt === 1 && opts?.expireAfterSeconds);
+    const ttlIndex = indexes.find(
+      ([spec, opts]) => spec.createdAt === 1 && opts?.expireAfterSeconds
+    );
     assert.ok(ttlIndex, 'Expected TTL index on Ball.createdAt');
     assert.equal(ttlIndex[1].expireAfterSeconds, 21600);
     assert.equal(BALL_TTL_SECONDS_CONST, 21600);
 
-    const uniqueSeq = indexes.find(([spec, opts]) => spec.matchId === 1 && spec.seq === 1 && opts?.unique);
+    const uniqueSeq = indexes.find(
+      ([spec, opts]) => spec.matchId === 1 && spec.seq === 1 && opts?.unique
+    );
     assert.ok(uniqueSeq, 'Expected unique index on (matchId, seq)');
   });
 
   it('defines unique cycle-scoped indexes on Prediction, ScoredOver, and InningsSummary', () => {
     for (const model of [ScoredOver, InningsSummary]) {
-      const idx = model.schema.indexes().find(
-        ([spec, opts]) =>
-          spec.matchId === 1 &&
-          spec.cycle === 1 &&
-          spec.innings === 1 &&
-          opts?.unique
-      );
+      const idx = model.schema
+        .indexes()
+        .find(
+          ([spec, opts]) =>
+            spec.matchId === 1 && spec.cycle === 1 && spec.innings === 1 && opts?.unique
+        );
       assert.ok(idx, `Expected unique cycle index on ${model.modelName}`);
     }
 
-    const predIdx = Prediction.schema.indexes().find(
-      ([spec, opts]) =>
-        spec.matchId === 1 &&
-        spec.cycle === 1 &&
-        spec.userId === 1 &&
-        spec.innings === 1 &&
-        spec.over === 1 &&
-        opts?.unique
-    );
+    const predIdx = Prediction.schema
+      .indexes()
+      .find(
+        ([spec, opts]) =>
+          spec.matchId === 1 &&
+          spec.cycle === 1 &&
+          spec.userId === 1 &&
+          spec.innings === 1 &&
+          spec.over === 1 &&
+          opts?.unique
+      );
     assert.ok(predIdx, 'Expected unique per-cycle per-user index on Prediction');
   });
 

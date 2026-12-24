@@ -12,9 +12,6 @@ const inningsSummarySchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
-inningsSummarySchema.index(
-  { matchId: 1, cycle: 1, innings: 1 },
-  { unique: true }
-);
+inningsSummarySchema.index({ matchId: 1, cycle: 1, innings: 1 }, { unique: true });
 
 export const InningsSummary = mongoose.model('InningsSummary', inningsSummarySchema);

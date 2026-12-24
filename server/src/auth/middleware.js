@@ -8,6 +8,9 @@ function extractBearerToken(req) {
   return token;
 }
 
+/**
+ * Verifies the Bearer JWT and attaches the decoded user to req.user.
+ */
 export function requireAuth(req, res, next) {
   const token = extractBearerToken(req);
   if (!token) {
@@ -21,20 +24,9 @@ export function requireAuth(req, res, next) {
   }
 }
 
-export function optionalAuth(req, _res, next) {
-  const token = extractBearerToken(req);
-  if (!token) {
-    req.user = null;
-    return next();
-  }
-  try {
-    req.user = verifyToken(token);
-  } catch {
-    req.user = null;
-  }
-  return next();
-}
-
+/**
+ * Ensures the authenticated user has the required role (e.g. "admin").
+ */
 export function requireRole(role) {
   return (req, res, next) => {
     if (!req.user) {
