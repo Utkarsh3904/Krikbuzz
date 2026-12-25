@@ -1,8 +1,12 @@
 import { Router } from 'express';
-import { Match, Ball } from '../models/index.js';
+import { Match, Ball, InningsSummary } from '../models/index.js';
 import { computeMatchSnapshot } from '../cricket/engine.js';
 
-export function createMatchesRouter({ MatchModel = Match, BallModel = Ball } = {}) {
+export function createMatchesRouter({
+  MatchModel = Match,
+  BallModel = Ball,
+  InningsSummaryModel = InningsSummary,
+} = {}) {
   const router = Router();
 
   router.get('/', async (_req, res, next) => {
@@ -31,13 +35,25 @@ export function createMatchesRouter({ MatchModel = Match, BallModel = Ball } = {
       if (!match) {
         return res.status(404).json({ error: 'Match not found' });
       }
-      const cycleBalls = await BallModel.find({
-        matchId: match._id,
-        cycle: match.cycle,
-      })
-        .sort({ seq: 1 })
-        .lean();
-      return res.json({ match: computeMatchSnapshot(match, cycleBalls) });
+      const [cycleBalls, summaries] = await Promise.all([
+        BallModel.find({
+          matchId: match._id,
+          cycle: match.cycle,
+        })
+          .sort({ seq: 1 })
+          .lean(),
+        InningsSummaryModel
+          ? InningsSummaryModel.find({ matchId: match._id, cycle: match.cycle })
+              .sort({ innings: 1 })
+              .lean()
+          : Promise.resolve([]),
+      ]);
+      return res.json({
+        match: {
+          ...computeMatchSnapshot(match, cycleBalls),
+          summaries,
+        },
+      });
     } catch (err) {
       return next(err);
     }
