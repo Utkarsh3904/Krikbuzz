@@ -256,6 +256,9 @@ describe('Phase 2: Match, Balls & Simulate HTTP contract', () => {
     const app = createApp({
       MatchModel: fakeMatchModel,
       BallModel: fakeBallModel,
+      InningsSummaryModel: {
+        find: () => ({ sort: () => ({ lean: async () => [] }) }),
+      },
       getSimulator: () => fakeSimulator,
     });
     server = http.createServer(app);
