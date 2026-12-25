@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { connectDb, disconnectDb } from './db.js';
 import { seedDatabase } from './seed.js';
 import { createMatchSimulator } from './simulator/matchSimulator.js';
+import { scoreCompletedOver, getMatchLeaderboard } from './cricket/predictions.js';
 import { createEventBus } from './realtime/eventBus.js';
 import { createWsHub } from './realtime/wsHub.js';
 import { createApp } from './app.js';
@@ -25,6 +26,27 @@ async function start() {
           onBall: async (ball, snapshot) => {
             await eventBus.publish(ball.matchId, { type: 'ball', ...ball });
             await eventBus.publish(ball.matchId, { type: 'scorecard', match: snapshot });
+          },
+          onOverComplete: async ({ matchId: id, cycle, innings, over, actualRuns }) => {
+            const scored = await scoreCompletedOver({
+              matchId: id,
+              cycle,
+              innings,
+              over,
+              actualRuns,
+            });
+            if (!scored.alreadyScored) {
+              const leaderboard = await getMatchLeaderboard({ matchId: id });
+              await eventBus.publish(id, {
+                type: 'over_scored',
+                cycle,
+                innings,
+                over,
+                actualRuns,
+                actualBucket: scored.actualBucket,
+              });
+              await eventBus.publish(id, { type: 'leaderboard', leaderboard });
+            }
           },
         })
       );
