@@ -5,6 +5,8 @@ import { healthRouter } from './routes/health.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createMatchesRouter } from './routes/matches.js';
 import { createPredictionsRouter } from './routes/predictions.js';
+import { createChatRouter } from './routes/chat.js';
+import { createAskRouter } from './routes/ask.js';
 import { createSimulateRouter } from './routes/simulate.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
@@ -13,6 +15,11 @@ export function createApp({
   MatchModel,
   BallModel,
   PredictionModel,
+  ChatMessageModel,
+  InningsSummaryModel,
+  eventBus,
+  moderateFn,
+  answerFn,
   getSimulator,
 } = {}) {
   const app = express();
@@ -27,8 +34,15 @@ export function createApp({
 
   app.use('/api/health', healthRouter);
   app.use('/api/auth', createAuthRouter({ UserModel }));
-  app.use('/api/matches', createMatchesRouter({ MatchModel, BallModel }));
+  app.use('/api/matches', createMatchesRouter({ MatchModel, BallModel, InningsSummaryModel }));
   app.use('/api/matches', createPredictionsRouter({ MatchModel, PredictionModel }));
+  app.use('/api/matches', createChatRouter({ MatchModel, ChatMessageModel, eventBus, moderateFn }));
+  app.use(
+    '/api/matches',
+    createAskRouter({ MatchModel, BallModel, InningsSummaryModel, answerFn })
+  );
+  app.use('/api/matches', createChatRouter({ MatchModel, ChatMessageModel, eventBus, moderateFn }));
+  app.use('/api/matches', createAskRouter({ MatchModel, BallModel, InningsSummaryModel, answerFn }));
   app.use('/api/matches', createSimulateRouter({ getSimulator }));
 
   app.use(notFoundHandler);
