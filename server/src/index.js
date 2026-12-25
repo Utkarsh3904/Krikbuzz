@@ -4,6 +4,8 @@ import { connectDb, disconnectDb } from './db.js';
 import { seedDatabase } from './seed.js';
 import { createMatchSimulator } from './simulator/matchSimulator.js';
 import { scoreCompletedOver, getMatchLeaderboard } from './cricket/predictions.js';
+import { createCommentaryBatcher } from './ai/commentaryBatcher.js';
+import { generateInningsSummary } from './ai/inningsSummary.js';
 import { createEventBus } from './realtime/eventBus.js';
 import { createWsHub } from './realtime/wsHub.js';
 import { createApp } from './app.js';
@@ -16,6 +18,12 @@ async function start() {
 
   const eventBus = createEventBus();
   const simulators = new Map();
+  let wsHub = null;
+
+  const commentaryBatcher = createCommentaryBatcher({
+    eventBus,
+    getViewerCount: (id) => (wsHub ? wsHub.getViewerCount(id) : 0),
+  });
 
   const getSimulator = (matchId) => {
     if (!simulators.has(matchId)) {
@@ -26,6 +34,8 @@ async function start() {
           onBall: async (ball, snapshot) => {
             await eventBus.publish(ball.matchId, { type: 'ball', ...ball });
             await eventBus.publish(ball.matchId, { type: 'scorecard', match: snapshot });
+            // Fire-and-forget: never blocks live ball delivery
+            commentaryBatcher.enqueueBall(ball);
           },
           onOverComplete: async ({ matchId: id, cycle, innings, over, actualRuns }) => {
             const scored = await scoreCompletedOver({
@@ -48,6 +58,16 @@ async function start() {
               await eventBus.publish(id, { type: 'leaderboard', leaderboard });
             }
           },
+          onInningsComplete: async ({ matchId: id, cycle, innings, battingTeam, balls }) => {
+            const summary = await generateInningsSummary({
+              matchId: id,
+              cycle,
+              innings,
+              battingTeam,
+              balls,
+            });
+            await eventBus.publish(id, { type: 'innings_summary', summary });
+          },
         })
       );
     }
@@ -55,9 +75,9 @@ async function start() {
   };
 
   const demoSimulator = getSimulator('demo');
-  const app = createApp({ getSimulator });
+  const app = createApp({ eventBus, getSimulator });
   const server = http.createServer(app);
-  const wsHub = createWsHub({ server, eventBus });
+  wsHub = createWsHub({ server, eventBus });
 
   server.listen(config.port, () => {
     console.log(`[server] Krikbuzz Live API + WS listening on http://localhost:${config.port}`);
@@ -68,6 +88,7 @@ async function start() {
   const shutdown = async (signal) => {
     console.log(`[server] ${signal} received, shutting down...`);
     demoSimulator.stop();
+    commentaryBatcher.stop();
     await wsHub.close();
     await eventBus.close();
     server.close(async () => {
