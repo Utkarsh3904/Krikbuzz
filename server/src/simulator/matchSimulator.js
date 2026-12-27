@@ -61,6 +61,7 @@ function buildTemplateCommentary({
 export function createMatchSimulator({
   matchId = 'demo',
   intervalMs = config.simIntervalMs,
+  acquireLeadership = null,
   onBall = null,
   onOverComplete = null,
   onInningsComplete = null,
@@ -338,6 +339,10 @@ export function createMatchSimulator({
     const tickMs = Math.min(Math.max(500, intervalMs), 3000);
     timer = setInterval(async () => {
       try {
+        if (acquireLeadership) {
+          const isLeader = await acquireLeadership();
+          if (!isLeader) return;
+        }
         const match = await Match.findById(matchId).select('paused').lean();
         if (!match || match.paused) return;
         await bowlNextBall();
