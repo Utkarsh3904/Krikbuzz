@@ -21,26 +21,26 @@ A real-time, mobile-first cricket match centre with WebSocket ball-by-ball updat
 
 ## Feature Status
 
-| ID        | Requirement                                                             | Status | Implementation                                                                    |
-| --------- | ----------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
-| **M1**    | Auth & server-enforced roles (`fan`, `admin`)                           | Done   | `scrypt` hashing + HS256 JWT; `requireAuth` / `requireRole('admin')`              |
-| **M2**    | Sequenced deliveries, legal-ball overs, CRR/RRR, scorecard              | Done   | Pure cricket engine + MongoDB `balls` with `(matchId, seq)` unique + 6h TTL       |
-| **M3**    | `<1s` WS fan-out + ordered `?since=` reconnect replay                   | Done   | `/ws` buffer-during-replay hub; verified `<5ms` max across 50 clients             |
-| **M4**    | Next-over predictions, atomic lock, scoring (`10`/`3`/`0`), leaderboard | Done   | `Match.openPrediction` lock before ball 1; prediction-first / `scored_overs`-last |
-| **M5**    | Realtime fan chat, `5/10s` rate limit (`429`), AI moderation (`422`)    | Done   | Sliding-window limiter + 2-layer filter/Gemini moderation                         |
-| **M6**    | Non-blocking AI commentary + grounded Ask with refusals                 | Done   | Batched commentary (<=6 balls, viewers > 0); DB-first Ask + number verifier       |
-| **M7**    | Mobile-first responsive UI, loading/empty/error/offline/a11y states     | Done   | React 19 + Tailwind PWA, bottom tabs, `aria-live`, reconnect & offline banners    |
-| **G1**    | 2-instance WS scale-out with Redis Pub/Sub                              | Done   | Optional `REDIS_URL` EventBus + Redis rate limit + `SimulatorLease`               |
-| **G2**    | 3-highlight AI innings summary on innings end                           | Done   | `innings_summaries` collection + live WS broadcast                                |
-| **Bonus** | Offline PWA scorecard, Wicket Alerts, Voice Ask                         | Done   | `sw.js` + `localStorage` snapshot, `Notification` API alerts, Web Speech mic      |
+| ID        | Requirement                                                             | Status                       | Implementation                                                                                                                                                      |
+| --------- | ----------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M1**    | Auth & server-enforced roles (`fan`, `admin`)                           | Done                         | `scrypt` hashing + HS256 JWT; `requireAuth` / `requireRole('admin')`                                                                                                |
+| **M2**    | Sequenced deliveries, legal-ball overs, CRR/RRR, scorecard              | Done                         | Pure cricket engine + MongoDB `balls` with `(matchId, seq)` unique + 6h TTL                                                                                         |
+| **M3**    | `<1s` WS fan-out + ordered `?since=` reconnect replay                   | Done                         | `/ws` buffer-during-replay hub; verified `<5ms` max across 50 clients                                                                                               |
+| **M4**    | Next-over predictions, atomic lock, scoring (`10`/`3`/`0`), leaderboard | Done                         | `Match.openPrediction` lock before ball 1; prediction-first / `scored_overs`-last                                                                                   |
+| **M5**    | Realtime fan chat, `5/10s` rate limit (`429`), AI moderation (`422`)    | Done                         | Sliding-window limiter + 2-layer filter/Gemini moderation                                                                                                           |
+| **M6**    | Non-blocking AI commentary + grounded Ask with refusals                 | Done                         | Batched commentary (<=6 balls, viewers > 0); DB-first Ask + number verifier                                                                                         |
+| **M7**    | Mobile-first responsive UI, loading/empty/error/offline/a11y states     | Done                         | React 19 + Tailwind PWA, bottom tabs, `aria-live`, reconnect & offline banners                                                                                      |
+| **G1**    | 2-instance WS scale-out with Redis Pub/Sub                              | Partial (Code + Unit Tested) | Optional `REDIS_URL` EventBus + Redis rate limit + `SimulatorLease`; production runs 1 Render instance                                                              |
+| **G2**    | 3-highlight AI innings summary on innings end                           | Done                         | `innings_summaries` collection + live WS broadcast                                                                                                                  |
+| **Bonus** | Offline PWA scorecard, Wicket Alerts, Voice Ask                         | Partial / Done               | Offline PWA (`sw.js` + `localStorage`), Voice Ask (`Web Speech API`), and in-page/Notification API **Wicket Alerts** (requires open page; no background VAPID push) |
 
 ---
 
 ## Tech Stack
 
-- **Frontend (`client/`):** React 19, Vite, Tailwind CSS, Service Worker PWA
+- **Frontend (`client/`):** React 19, Vite, Tailwind CSS, `motion` (Framer Motion), `lucide-react`, Service Worker PWA (`Barlow` & `Barlow Condensed`)
 - **Backend (`server/`):** Node.js (ESM), Express, `ws`, Mongoose (MongoDB), `ioredis` (optional)
-- **AI:** Google Gemini REST API (`gemini-3.6-flash`) with deterministic grounded fallbacks
+- **AI:** Google Gemini REST API (`gemini-2.5-flash` with fallback to `gemini-3.5-flash-lite` / `gemini-3.8-flash`) + deterministic grounded fallbacks
 - **Quality & Testing:** `node:test`, custom 50-client WS load & reconnect-replay test, ESLint, Prettier
 
 ---
@@ -83,17 +83,19 @@ npm --prefix server run test:load
 - **ESLint + Prettier:** 0 errors, 0 warnings across `server/` and `client/`
 - **Production Client Build (`npm run build`):** `vite build` succeeded cleanly
 - **Unit & Contract Suite (`npm test`):** **39 / 39 passing** across 15 suites (auth/roles, 6h TTL & unique indexes, cricket math, predictions/crash-safe scoring, chat rate-limit/moderation, Ask Gemini/DB-first/verifier/refusal, Redis bus & leader lease, security headers, NoSQL-injection & oversized-payload guards)
-- **50-Client WebSocket Load Test (Local `test:load`):** `p50=1.90ms`, `p95=4.86ms`, `max=5.05ms` across 50 concurrent clients x 5 balls (under 1,000 ms), with gap-free, duplicate-free `?since=` reconnect replay.
+- **50-Client WebSocket Load Test (Local `test:load`):** `p50=1.62ms`, `p95=3.12ms`, `max=3.31ms` across 50 concurrent clients x 5 balls (under 1,000 ms), with gap-free, duplicate-free `?since=` reconnect replay.
 - **Live Render & Vercel Production Verification (`https://krikbuzz-abmw.onrender.com` & `https://krikbuzz-sand-sigma.vercel.app`):**
-  - Vercel frontend (`200 OK`, `Barlow` + `#F5F6F7` light theme) & Render security headers (`x-powered-by` omitted, `X-Content-Type-Options: nosniff`).
-  - 50 concurrent live WebSocket connections (`wss://krikbuzz-abmw.onrender.com/ws?matchId=demo`): **50 / 50** connected and received `seq=2501` in real time (`-14.4ms` max delta from `POST /simulate` return); `?since=2497` replayed `[2498, 2499, 2500, 2501, 2502]` in exact ascending order with zero gaps or duplicates.
-  - Signup role forcing (`201`, `role: "fan"`), fan `/simulate` block (`403`), admin bad payload (`400`), prediction lock & duplicate prevention (`201` then `409`), leaderboard (`200`), chat abuse block (`422`), chat rate limit (`[201, 201, 201, 201, 429]`), and Ask (`401` unauthenticated, live Gemini `source: "gemini"` powerplay answer, and `"I'm Krikbuzz's match assistant..."` guardrail refusal).
+  - Vercel frontend (`200 OK`, `Barlow` + `#F5F6F7` light theme, green `K` logo & `sw.js` `krikbuzz-shell-v4`) & Render security headers (`x-powered-by` omitted, `X-Content-Type-Options: nosniff`).
+  - 50 concurrent live WebSocket connections (`wss://krikbuzz-abmw.onrender.com/ws?matchId=demo`): **50 / 50** connected and received live deliveries (`seq=2948`: `p50=1.85ms`, `p95=4.24ms`, `max=4.48ms`; `seq=2951`: `p50=8.58ms`, `p95=40.06ms`, `max=50.12ms`); `?since=2948` replayed `[2949, 2950, 2951, 2952]` in exact ascending order with zero gaps or duplicates.
+  - Signup role forcing (`201`, `role: "fan"`), fan `/simulate` block (`403`), admin bad payload (`400`), prediction lock & duplicate prevention (`201` then `409`), cycle-scoped leaderboard (`200`) & chat (`200`), chat abuse block (`422`), chat rate limit (`[201, 201, 201, 201, 429]`), and Ask (`401` unauthenticated, live Gemini `source: "gemini"` ongoing-match & powerplay answers, and `"I'm Krikbuzz's match assistant..."` guardrail refusal).
 
 ### Known Limitations
 
-- `server/` uses `mongoose@^8.10.1` (`npm audit` reports 2 critical advisories in the underlying `mongodb` `< 7.9` driver; fixing requires a major upgrade to `mongoose@9`). `root` and `client/` have **0 vulnerabilities**.
-- Render free tier sleeps after 15 minutes of inactivity (first request after idle incurs a ~30–50 s cold start).
-- Browser UI interactions (Web Speech mic, Notification API prompt, offline PWA DevTools toggle) require manual verification in a local browser.
+- **G1 (2-instance Redis scale-out):** Implemented and unit-tested locally (`phase7.test.js`), but production runs on a single Render instance without `REDIS_URL`.
+- **Wicket Notifications:** Uses the browser `Notification` API + in-app toast while the page is open; background Web Push (VAPID server push when the browser tab is closed) is not implemented.
+- **`server/` `npm audit`:** `mongoose@^8.10.1` has 2 critical advisories in the underlying `mongodb` `< 7.9` driver (requires a major upgrade to `mongoose@9`). `root` and `client/` have **0 vulnerabilities**.
+- **Render free tier:** Sleeps after 15 minutes of inactivity (~30–50 s cold start on first request).
+- **Browser UI checks:** Headless browser / `chrome_devtools` MCP is unavailable in this workspace environment, so 360–1440 px visual checks, Voice Ask mic, and DevTools Offline PWA toggle require manual browser verification.
 
 ---
 

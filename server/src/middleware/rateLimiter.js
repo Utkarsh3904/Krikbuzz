@@ -60,6 +60,15 @@ export function createSlidingWindowLimiter({
 
     recent.push(now);
     hits.set(key, recent);
+
+    // Prevent unbounded growth of in-memory Map under high unique-user traffic
+    if (hits.size > 2000) {
+      for (const [k, timestamps] of hits.entries()) {
+        if (timestamps.every((ts) => ts <= cutoff)) {
+          hits.delete(k);
+        }
+      }
+    }
     return next();
   };
 }

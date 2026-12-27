@@ -22,7 +22,7 @@ export function createCommentaryBatcher({
   getViewerCount = () => 0,
   BallModel = Ball,
   llmCall = generateGeminiText,
-  flushDelayMs = 1500,
+  flushDelayMs = 6000,
 } = {}) {
   const queues = new Map();
   const timers = new Map();
@@ -67,7 +67,7 @@ export function createCommentaryBatcher({
       userPrompt: JSON.stringify(compactBalls),
       temperature: 0.4,
       maxOutputTokens: 350,
-      timeoutMs: 4000,
+      timeoutMs: 6500,
     });
 
     if (!aiResult.ok) return;
