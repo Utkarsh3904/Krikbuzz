@@ -8,6 +8,7 @@ import {
   saveStoredAuth,
 } from './api.js';
 import { useMatchSocket } from './hooks/useMatchSocket.js';
+import { useWicketAlerts } from './hooks/useWicketAlerts.js';
 import { Scoreboard } from './components/Scoreboard.jsx';
 import { BallFeed } from './components/BallFeed.jsx';
 import { ScorecardTable } from './components/ScorecardTable.jsx';
@@ -32,6 +33,7 @@ export default function App() {
 
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
+  const [previousSummaries, setPreviousSummaries] = useState([]);
   const [initialSeq, setInitialSeq] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [myPredictions, setMyPredictions] = useState([]);
@@ -39,9 +41,17 @@ export default function App() {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [isOfflineData, setIsOfflineData] = useState(false);
+  const [offlineSavedAt, setOfflineSavedAt] = useState(null);
   const [activeTab, setActiveTab] = useState('live');
   const [desktopView, setDesktopView] = useState('feed'); // feed | scorecard
+
+  const {
+    enabled: wicketAlertsEnabled,
+    latestAlert: wicketAlert,
+    toggleAlerts: toggleWicketAlerts,
+    notifyWicket,
+    dismissAlert: dismissWicketAlert,
+  } = useWicketAlerts();
 
   const loadInitialData = useCallback(async () => {
     setLoading(true);
@@ -59,14 +69,14 @@ export default function App() {
       setInitialSeq(m.latestSeq ?? 0);
       setLeaderboard(lbRes.leaderboard || []);
       setChatMessages(chatRes.messages || []);
-      setIsOfflineData(false);
+      setOfflineSavedAt(null);
       saveOfflineSnapshot(MATCH_ID, m);
     } catch (err) {
       const cached = loadOfflineSnapshot(MATCH_ID);
       if (cached?.snapshot) {
         setMatch(cached.snapshot);
         setBalls([...(cached.snapshot.recentBalls || [])].sort((a, b) => b.seq - a.seq));
-        setIsOfflineData(true);
+        setOfflineSavedAt(cached.savedAt || Date.now());
       } else {
         setLoadError(err.message || 'Unable to load match data');
       }
@@ -89,21 +99,38 @@ export default function App() {
       .catch(() => {});
   }, [auth.token, match?.openPrediction?.over, match?.cycle]);
 
-  const { status: wsStatus } = useMatchSocket({
+  const {
+    status: wsStatus,
+    reconnectAttempt,
+    reconnectNow,
+  } = useMatchSocket({
     matchId: MATCH_ID,
     initialSeq,
-    enabled: initialSeq !== null && !isOfflineData,
+    enabled: initialSeq !== null && !offlineSavedAt,
     onBall: (ball) => {
       setBalls((prev) => {
         if (prev.some((b) => b.seq === ball.seq)) return prev;
-        return [ball, ...prev].slice(0, 60);
+        return [ball, ...prev].slice(0, 80);
       });
+      notifyWicket(ball);
     },
     onScorecard: (snapshot) => {
-      setMatch((prev) => ({
-        ...snapshot,
-        summaries: prev?.summaries || snapshot.summaries || [],
-      }));
+      setMatch((prev) => {
+        // When a new cycle begins, archive previous cycle summaries separately
+        if (prev && snapshot.cycle !== prev.cycle) {
+          if (prev.summaries?.length > 0) {
+            setPreviousSummaries((old) => {
+              const merged = [...prev.summaries, ...old];
+              return merged.slice(0, 4);
+            });
+          }
+          return { ...snapshot, summaries: [] };
+        }
+        return {
+          ...snapshot,
+          summaries: prev?.summaries || snapshot.summaries || [],
+        };
+      });
       saveOfflineSnapshot(MATCH_ID, snapshot);
     },
     onCommentary: ({ seq, commentary, source }) => {
@@ -123,6 +150,15 @@ export default function App() {
     onInningsSummary: (summary) => {
       setMatch((prev) => {
         if (!prev) return prev;
+        if (summary.cycle !== prev.cycle) {
+          setPreviousSummaries((old) => {
+            const exists = old.some(
+              (s) => s.cycle === summary.cycle && s.innings === summary.innings
+            );
+            return exists ? old : [summary, ...old].slice(0, 4);
+          });
+          return prev;
+        }
         const existing = prev.summaries || [];
         const filtered = existing.filter(
           (s) => !(s.cycle === summary.cycle && s.innings === summary.innings)
@@ -143,17 +179,35 @@ export default function App() {
     setMyPredictions([]);
   }
 
-  const connectionBadge =
-    isOfflineData || wsStatus === 'offline'
-      ? { text: 'OFFLINE', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40' }
-      : wsStatus === 'live'
-        ? { text: 'LIVE', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' }
-        : { text: 'SYNCING', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' };
+  const isOffline = Boolean(offlineSavedAt) || wsStatus === 'offline';
+  const connectionBadge = isOffline
+    ? { text: 'OFFLINE', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40', pulse: false }
+    : wsStatus === 'live'
+      ? {
+          text: 'LIVE',
+          cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+          pulse: true,
+        }
+      : wsStatus === 'reconnecting'
+        ? {
+            text: `RECONNECTING${reconnectAttempt > 1 ? ` (${reconnectAttempt})` : ''}`,
+            cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+            pulse: true,
+          }
+        : {
+            text: 'SYNCING',
+            cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+            pulse: false,
+          };
+
+  const currentCycleBalls = match ? balls.filter((b) => b.cycle === match.cycle) : balls;
+  const previousCycleBalls = match ? balls.filter((b) => b.cycle !== match.cycle) : [];
+  const hasOpenPrediction = Boolean(match?.openPrediction && !match.openPrediction.locked);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-20 lg:pb-8">
       <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-sm font-black text-emerald-400">
               KB
@@ -168,11 +222,29 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleWicketAlerts}
+              aria-pressed={wicketAlertsEnabled}
+              title={wicketAlertsEnabled ? 'Wicket alerts ON' : 'Enable wicket alerts'}
+              className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                wicketAlertsEnabled
+                  ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {wicketAlertsEnabled ? 'Wicket Alerts: ON' : 'Wicket Alerts'}
+            </button>
+
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${connectionBadge.cls}`}
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              <span
+                className={`h-1.5 w-1.5 rounded-full bg-current ${
+                  connectionBadge.pulse ? 'animate-pulse' : ''
+                }`}
+              />
               {connectionBadge.text}
             </span>
 
@@ -205,19 +277,62 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pt-4 space-y-4">
-        {isOfflineData ? (
+      <main className="mx-auto max-w-7xl px-3 sm:px-4 pt-3 sm:pt-4 space-y-3.5 sm:space-y-4">
+        {isOffline ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
+          >
+            <span>
+              Offline mode: showing cached scorecard
+              {offlineSavedAt
+                ? ` (saved ${new Date(offlineSavedAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })})`
+                : ''}
+              .
+            </span>
+            <button
+              type="button"
+              onClick={loadInitialData}
+              className="rounded bg-amber-500/20 px-2.5 py-1 font-semibold hover:bg-amber-500/30"
+            >
+              Retry
+            </button>
+          </div>
+        ) : wsStatus === 'reconnecting' ? (
           <div
             role="status"
             className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
           >
-            <span>Offline mode: showing your last cached scorecard.</span>
+            <span>Connection interrupted. Reconnecting and catching up missed balls…</span>
             <button
               type="button"
-              onClick={loadInitialData}
-              className="rounded bg-amber-500/20 px-2 py-1 font-semibold hover:bg-amber-500/30"
+              onClick={reconnectNow}
+              className="rounded bg-amber-500/20 px-2.5 py-1 font-semibold hover:bg-amber-500/30"
             >
-              Retry
+              Reconnect now
+            </button>
+          </div>
+        ) : null}
+
+        {wicketAlert ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/50 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-100 shadow-lg"
+          >
+            <div>
+              <strong className="text-rose-300">{wicketAlert.title}</strong>
+              <span className="ml-2 text-rose-200/90">{wicketAlert.body}</span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissWicketAlert}
+              aria-label="Dismiss wicket alert"
+              className="rounded px-2 py-0.5 text-rose-200 hover:bg-rose-500/20"
+            >
+              ✕
             </button>
           </div>
         ) : null}
@@ -238,7 +353,7 @@ export default function App() {
           </div>
         ) : null}
 
-        <Scoreboard match={match} recentBalls={balls} />
+        <Scoreboard match={match} recentBalls={currentCycleBalls} />
 
         {auth.user?.role === 'admin' ? (
           <AdminControls matchId={MATCH_ID} paused={match?.paused} token={auth.token} />
@@ -246,16 +361,29 @@ export default function App() {
 
         {/* Mobile tab content */}
         <div className="lg:hidden space-y-4">
-          {activeTab === 'live' ? <BallFeed balls={balls} loading={loading} /> : null}
-          {activeTab === 'scorecard' ? <ScorecardTable match={match} /> : null}
+          {activeTab === 'live' ? (
+            <BallFeed
+              balls={currentCycleBalls}
+              previousBalls={previousCycleBalls}
+              currentCycle={match?.cycle}
+              loading={loading}
+            />
+          ) : null}
+          {activeTab === 'scorecard' ? (
+            <ScorecardTable match={match} previousSummaries={previousSummaries} loading={loading} />
+          ) : null}
           {activeTab === 'predict' ? (
             <PredictionPanel
               matchId={MATCH_ID}
               openPrediction={match?.openPrediction}
+              legalBallsInOver={
+                match?.innings?.[match?.currentInnings]?.legalBallsInCurrentOver ?? 0
+              }
               user={auth.user}
               token={auth.token}
               myPredictions={myPredictions}
               leaderboard={leaderboard}
+              loading={loading}
               onPredicted={(pred) => setMyPredictions((prev) => [pred, ...prev])}
               onRequireAuth={() => setAuthModalOpen(true)}
             />
@@ -308,9 +436,18 @@ export default function App() {
             </div>
 
             {desktopView === 'feed' ? (
-              <BallFeed balls={balls} loading={loading} />
+              <BallFeed
+                balls={currentCycleBalls}
+                previousBalls={previousCycleBalls}
+                currentCycle={match?.cycle}
+                loading={loading}
+              />
             ) : (
-              <ScorecardTable match={match} />
+              <ScorecardTable
+                match={match}
+                previousSummaries={previousSummaries}
+                loading={loading}
+              />
             )}
           </div>
 
@@ -318,10 +455,14 @@ export default function App() {
             <PredictionPanel
               matchId={MATCH_ID}
               openPrediction={match?.openPrediction}
+              legalBallsInOver={
+                match?.innings?.[match?.currentInnings]?.legalBallsInCurrentOver ?? 0
+              }
               user={auth.user}
               token={auth.token}
               myPredictions={myPredictions}
               leaderboard={leaderboard}
+              loading={loading}
               onPredicted={(pred) => setMyPredictions((prev) => [pred, ...prev])}
               onRequireAuth={() => setAuthModalOpen(true)}
             />
@@ -354,12 +495,19 @@ export default function App() {
               <button
                 key={tab.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveTab(tab.id)}
-                className={`py-3 text-xs font-semibold transition ${
+                className={`relative py-3 text-xs font-semibold transition focus:outline-none focus:bg-slate-900 ${
                   active ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.id === 'predict' && hasOpenPrediction ? (
+                  <span
+                    aria-label="Prediction open"
+                    className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle"
+                  />
+                ) : null}
               </button>
             );
           })}

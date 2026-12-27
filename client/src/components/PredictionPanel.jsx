@@ -10,10 +10,12 @@ const BUCKETS = [
 export function PredictionPanel({
   matchId,
   openPrediction,
+  legalBallsInOver = 0,
   user,
   token,
   myPredictions,
   leaderboard,
+  loading = false,
   onPredicted,
   onRequireAuth,
 }) {
@@ -83,10 +85,15 @@ export function PredictionPanel({
           ) : null}
         </div>
 
-        <p className="mt-1 text-xs text-slate-400">
-          Exact bucket = <strong className="text-emerald-300">10 pts</strong> · Adjacent ={' '}
-          <strong className="text-amber-300">3 pts</strong>
-        </p>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <span>
+            Exact = <strong className="text-emerald-300">10 pts</strong> · Adjacent ={' '}
+            <strong className="text-amber-300">3 pts</strong>
+          </span>
+          <span className="tabular-nums text-[11px] text-slate-400">
+            Current over: {legalBallsInOver}/6 balls
+          </span>
+        </div>
 
         <div className="mt-3 grid grid-cols-3 gap-2">
           {BUCKETS.map((b) => {
@@ -113,6 +120,24 @@ export function PredictionPanel({
             );
           })}
         </div>
+
+        {!user ? (
+          <p className="mt-2 text-[11px] text-slate-400">
+            <button
+              type="button"
+              onClick={onRequireAuth}
+              className="text-emerald-400 underline hover:text-emerald-300"
+            >
+              Sign in
+            </button>{' '}
+            to lock your prediction before the over starts.
+          </p>
+        ) : currentMatchPred ? (
+          <p className="mt-2 text-[11px] text-emerald-300">
+            Your pick <strong>{currentMatchPred.bucket}</strong> is locked for Over{' '}
+            {currentMatchPred.over}.
+          </p>
+        ) : null}
 
         {error ? (
           <p role="alert" className="mt-2 text-xs text-rose-400">
@@ -150,7 +175,12 @@ export function PredictionPanel({
         className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5"
       >
         <h3 className="text-sm font-semibold text-white">Leaderboard</h3>
-        {!leaderboard || leaderboard.length === 0 ? (
+        {loading && (!leaderboard || leaderboard.length === 0) ? (
+          <div className="mt-2 space-y-2 animate-pulse">
+            <div className="h-6 bg-slate-800 rounded" />
+            <div className="h-6 bg-slate-800 rounded" />
+          </div>
+        ) : !leaderboard || leaderboard.length === 0 ? (
           <p className="mt-2 text-xs text-slate-400">
             No scored predictions yet. Predict an over to climb the board!
           </p>

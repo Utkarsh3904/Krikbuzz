@@ -25,8 +25,9 @@ A real-time, mobile-first cricket match centre with WebSocket ball-by-ball updat
 
 - **G1 · Multi-Instance Scale-out:** Optional Redis Pub/Sub (`REDIS_URL`) for cross-instance WS fan-out & shared chat rate limits, plus atomic MongoDB `SimulatorLease` leader election.
 - **G2 · Innings Summary:** Generates 3 grounded highlights at the end of each innings and broadcasts them over WebSocket.
-- **Bonus 1 · Offline PWA Scorecard:** `manifest.webmanifest` + Service Worker (`sw.js`) + `localStorage` snapshot cache so opening offline displays the last known scorecard.
-- **Bonus 2 · Voice "Ask the Match":** Browser Web Speech API microphone input + optional spoken reply toggle.
+- **Bonus 1 · Offline PWA Scorecard:** `manifest.webmanifest` + Service Worker (`sw.js`) + `localStorage` snapshot cache so opening offline displays the last known scorecard with saved timestamp.
+- **Bonus 2 · Wicket Alerts:** Opt-in browser `Notification` API alerts + in-app dismissible wicket banner triggered live over WebSocket.
+- **Bonus 3 · Voice "Ask the Match":** Browser Web Speech API microphone input + optional spoken reply toggle.
 
 ---
 
@@ -75,8 +76,9 @@ npm --prefix server run test:load
 ```
 
 - **ESLint + Prettier:** 0 errors, 0 warnings across `server/` and `client/`
-- **Unit & Contract Suite (`npm test`):** **35 / 35 passing** (auth/roles, TTL & unique indexes, cricket math, predictions/crash-safe scoring, chat rate-limit/moderation, Ask DB-first/verifier/refusal, Redis bus & leader lease)
-- **50-Client WebSocket Load Test (`test:load`):** All 50 concurrent clients received live balls within **< 5 ms max latency** (well under the 1,000 ms budget), and disconnected clients replayed all missed balls in exact `seq` order with zero gaps or duplicates.
+- **Production Client Build (`npm run build`):** `vite build` succeeded cleanly
+- **Unit & Contract Suite (`npm test`):** **35 / 35 passing** across 14 suites (auth/roles, 6h TTL & unique indexes, cricket math, predictions/crash-safe scoring, chat rate-limit/moderation, Ask DB-first/verifier/refusal, Redis bus & leader lease)
+- **50-Client WebSocket Load Test (`npm --prefix server run test:load`):** `p50=1.96ms`, `p95=3.93ms`, `max=4.15ms` across 50 concurrent clients x 5 balls (well under the 1,000 ms budget), with gap-free, duplicate-free `?since=` reconnect replay for disconnected clients.
 
 ---
 

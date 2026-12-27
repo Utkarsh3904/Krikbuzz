@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildWsUrl } from '../api.js';
 
 /**
  * Connects to /ws?matchId=<id>&since=<lastSeq> once initialSeq is known,
- * and reconnects automatically with backoff so zero balls are missed.
+ * and reconnects automatically with exponential backoff so zero balls are missed.
  */
 export function useMatchSocket({
   matchId,
@@ -16,8 +16,12 @@ export function useMatchSocket({
   onLeaderboard,
   onInningsSummary,
 }) {
-  const [status, setStatus] = useState('connecting'); // connecting | live | offline
+  const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | offline
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const lastSeqRef = useRef(0);
+  const wsRef = useRef(null);
+  const retryTimerRef = useRef(null);
+  const reconnectFnRef = useRef(null);
   const callbacksRef = useRef({
     onBall,
     onScorecard,
@@ -47,19 +51,24 @@ export function useMatchSocket({
   useEffect(() => {
     if (!enabled || initialSeq === null || initialSeq === undefined) return;
 
-    let ws = null;
     let closed = false;
     let attempt = 0;
-    let retryTimer = null;
 
     function connect() {
       if (closed) return;
-      setStatus(navigator.onLine ? 'connecting' : 'offline');
+      if (!navigator.onLine) {
+        setStatus('offline');
+        return;
+      }
+
+      setStatus(attempt > 0 ? 'reconnecting' : 'connecting');
       const url = buildWsUrl(matchId, lastSeqRef.current);
-      ws = new WebSocket(url);
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
 
       ws.onopen = () => {
         attempt = 0;
+        setReconnectAttempt(0);
         setStatus('live');
       };
 
@@ -92,20 +101,36 @@ export function useMatchSocket({
 
       ws.onclose = () => {
         if (closed) return;
-        setStatus(navigator.onLine ? 'connecting' : 'offline');
-        const delay = Math.min(10000, 800 * Math.pow(1.6, attempt)) + Math.random() * 300;
+        if (!navigator.onLine) {
+          setStatus('offline');
+          return;
+        }
         attempt += 1;
-        retryTimer = setTimeout(connect, delay);
+        setReconnectAttempt(attempt);
+        setStatus('reconnecting');
+        const delay = Math.min(10000, 800 * Math.pow(1.6, attempt - 1)) + Math.random() * 300;
+        retryTimerRef.current = setTimeout(connect, delay);
       };
 
       ws.onerror = () => {
-        ws?.close();
+        ws.close();
       };
     }
 
+    reconnectFnRef.current = () => {
+      clearTimeout(retryTimerRef.current);
+      attempt = 0;
+      setReconnectAttempt(0);
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.close();
+      } else {
+        connect();
+      }
+    };
+
     const handleOnline = () => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        clearTimeout(retryTimer);
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+        clearTimeout(retryTimerRef.current);
         connect();
       }
     };
@@ -117,12 +142,16 @@ export function useMatchSocket({
 
     return () => {
       closed = true;
-      clearTimeout(retryTimer);
+      clearTimeout(retryTimerRef.current);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      ws?.close();
+      wsRef.current?.close();
     };
   }, [matchId, enabled, initialSeq !== null && initialSeq !== undefined]);
 
-  return { status };
+  const reconnectNow = useCallback(() => {
+    reconnectFnRef.current?.();
+  }, []);
+
+  return { status, reconnectAttempt, reconnectNow };
 }

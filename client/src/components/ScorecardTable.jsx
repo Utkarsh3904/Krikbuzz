@@ -1,42 +1,62 @@
-export function ScorecardTable({ match }) {
-  if (!match) {
+import { useState } from 'react';
+
+function SummaryList({ summaries, label }) {
+  return (
+    <section aria-label={label} className="space-y-2.5">
+      {summaries.map((sum) => (
+        <div
+          key={`${sum.cycle}-${sum.innings}`}
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-emerald-300">
+              Cycle #{sum.cycle} · Innings {sum.innings} Summary · {sum.battingTeam}
+            </h3>
+            <span className="text-[10px] uppercase tracking-wider text-emerald-400/80">
+              {sum.source}
+            </span>
+          </div>
+          <p className="mt-1 text-xs font-medium text-slate-200">{sum.headline}</p>
+          <ul className="mt-2 space-y-1 text-xs text-slate-300 list-disc list-inside">
+            {sum.highlights?.map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function ScorecardTable({ match, previousSummaries = [], loading = false }) {
+  const [showPreviousSummaries, setShowPreviousSummaries] = useState(false);
+
+  if (loading && !match) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400">
-        Loading scorecard…
+      <div className="space-y-3" aria-label="Loading scorecard">
+        <div className="h-40 rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse" />
+        <div className="h-32 rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse" />
       </div>
     );
   }
 
+  if (!match) {
+    return (
+      <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+        Scorecard unavailable right now.
+      </div>
+    );
+  }
+
+  const currentSummaries = (match.summaries || []).filter((s) => s.cycle === match.cycle);
   const inningsList = [1, 2].filter(
     (num) => match.innings?.[num]?.batters?.length > 0 || num === match.currentInnings
   );
 
   return (
     <div className="space-y-4">
-      {match.summaries?.length > 0 ? (
-        <section aria-label="Innings summaries" className="space-y-2.5">
-          {match.summaries.map((sum) => (
-            <div
-              key={`${sum.cycle}-${sum.innings}`}
-              className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-emerald-300">
-                  Innings {sum.innings} Summary · {sum.battingTeam}
-                </h3>
-                <span className="text-[10px] uppercase tracking-wider text-emerald-400/80">
-                  {sum.source}
-                </span>
-              </div>
-              <p className="mt-1 text-xs font-medium text-slate-200">{sum.headline}</p>
-              <ul className="mt-2 space-y-1 text-xs text-slate-300 list-disc list-inside">
-                {sum.highlights?.map((item, idx) => (
-                  <li key={idx}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </section>
+      {currentSummaries.length > 0 ? (
+        <SummaryList summaries={currentSummaries} label="Current cycle innings summaries" />
       ) : null}
 
       {inningsList.map((num) => {
@@ -136,6 +156,47 @@ export function ScorecardTable({ match }) {
           </section>
         );
       })}
+
+      {previousSummaries.length > 0 ? (
+        <div className="pt-2 border-t border-slate-800/80">
+          <button
+            type="button"
+            onClick={() => setShowPreviousSummaries((v) => !v)}
+            aria-expanded={showPreviousSummaries}
+            className="w-full rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:border-slate-700 flex items-center justify-between"
+          >
+            <span>Previous Cycle Summaries ({previousSummaries.length})</span>
+            <span>{showPreviousSummaries ? 'Hide' : 'Show'}</span>
+          </button>
+          {showPreviousSummaries ? (
+            <div className="mt-2.5 opacity-80">
+              <SummaryList summaries={previousSummaries} label="Previous cycle innings summaries" />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {previousSummaries.length > 0 ? (
+        <div className="pt-2 border-t border-slate-800/80">
+          <button
+            type="button"
+            onClick={() => setShowPreviousSummaries((v) => !v)}
+            aria-expanded={showPreviousSummaries}
+            className="w-full rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:border-slate-700 flex items-center justify-between"
+          >
+            <span>Previous Cycle Summaries ({previousSummaries.length})</span>
+            <span>{showPreviousSummaries ? 'Hide' : 'Show'}</span>
+          </button>
+          {showPreviousSummaries ? (
+            <div className="mt-2.5 opacity-80">
+              <SummaryList
+                summaries={previousSummaries}
+                label="Previous cycle innings summaries"
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
