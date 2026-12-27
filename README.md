@@ -2,32 +2,37 @@
 
 A real-time, mobile-first cricket match centre with WebSocket ball-by-ball updates, over-by-over predictions & leaderboard, AI-moderated fan chat, grounded "Ask the Match" Q&A, and an always-live looping T10 match simulator.
 
-- **Live App (Render Single Origin):** https://krikbuzz-abmw.onrender.com
-- **Demo Admin Login:** `user123@gmail.com` / `user123` _(or sign up as a new fan in 1 click)_
+- **Live Web App (Vercel + Render):** https://krikbuzz-sand-sigma.vercel.app
+- **Live Full-Stack Single Origin (Render):** https://krikbuzz-abmw.onrender.com
+- **Architecture & Data Model:** [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ---
 
-## Features & Assignment Coverage
+## Test Logins
 
-### Mandatory (M1–M7)
+- **Admin Account (seeded automatically):**
+  - Email: `user123@gmail.com`
+  - Password: `user123`
+  - Unlocks Admin Simulator Controls (`+1 Ball`, `Sim 6`, `Sim Wicket`, `Sim Wide`, `Pause/Resume`) and `POST /api/matches/:id/simulate`.
+- **Fan Account:**
+  - Click **Sign In → Sign Up** in the UI (or `POST /api/auth/signup`) to create a fan account in 1 click (server always enforces `role: "fan"`).
 
-- **M1 · Auth & Roles:** Email/password signup & login (`scrypt` + HS256 JWT). Server-side role checks (`fan`, `admin`); signup always forces `role: "fan"`.
-- **M2 · Live Feed & Data Model:** Sequenced deliveries (`seq` monotonically increasing across cycles, 6-hour MongoDB TTL index on `balls.createdAt`), accurate runs, wickets, legal-ball overs (`wide`/`noball` excluded), CRR, RRR, extras, batting/bowling scorecards, fall of wickets, and strike rotation.
-- **M3 · Realtime WebSockets:** Native `ws` hub at `/ws?matchId=<id>&since=<seq>`. Without `since`, streams live balls only; with `since`, replays missed DB balls first while buffering incoming live balls (0 dropped, 0 duplicated).
-- **M4 · Predictions & Leaderboard:** Predict `0-5`, `6-10`, or `11+` runs for the next open over only. Atomic `openPrediction` lock on `Match` closes before ball 1; unique per `(matchId, cycle, userId, innings, over)`; crash-safe scoring (`10` exact / `3` adjacent / `0` miss) updates `predictions` first and writes `scored_overs` last.
-- **M5 · Fan Chat:** Realtime per-match chat with sliding-window rate limit (**5 messages / 10s → `429`**) followed by two-layer moderation (normalized filter + Gemini → **`422`**).
-- **M6 · Grounded AI:**
-  - **Commentary:** Batched up to 6 balls per Gemini call **only while viewers are connected** (template otherwise), never blocking live ball delivery, with isolated `429` quota cooldown.
-  - **Ask the Match:** Bearer-auth protected; answers common stat questions directly from DB code first, and uses Gemini + strict facts JSON + number verifier + out-of-scope refusals for everything else.
-- **M7 · Product Quality:** Mobile-first responsive UI + desktop broadcast grid, loading skeletons, empty/error states with retry, `aria-live` score updates, and keyboard accessibility.
+---
 
-### Good to Have (G1–G2) & Bonus
+## Feature Status
 
-- **G1 · Multi-Instance Scale-out:** Optional Redis Pub/Sub (`REDIS_URL`) for cross-instance WS fan-out & shared chat rate limits, plus atomic MongoDB `SimulatorLease` leader election.
-- **G2 · Innings Summary:** Generates 3 grounded highlights at the end of each innings and broadcasts them over WebSocket.
-- **Bonus 1 · Offline PWA Scorecard:** `manifest.webmanifest` + Service Worker (`sw.js`) + `localStorage` snapshot cache so opening offline displays the last known scorecard with saved timestamp.
-- **Bonus 2 · Wicket Alerts:** Opt-in browser `Notification` API alerts + in-app dismissible wicket banner triggered live over WebSocket.
-- **Bonus 3 · Voice "Ask the Match":** Browser Web Speech API microphone input + optional spoken reply toggle.
+| ID        | Requirement                                                             | Status | Implementation                                                                    |
+| --------- | ----------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| **M1**    | Auth & server-enforced roles (`fan`, `admin`)                           | Done   | `scrypt` hashing + HS256 JWT; `requireAuth` / `requireRole('admin')`              |
+| **M2**    | Sequenced deliveries, legal-ball overs, CRR/RRR, scorecard              | Done   | Pure cricket engine + MongoDB `balls` with `(matchId, seq)` unique + 6h TTL       |
+| **M3**    | `<1s` WS fan-out + ordered `?since=` reconnect replay                   | Done   | `/ws` buffer-during-replay hub; verified `<5ms` max across 50 clients             |
+| **M4**    | Next-over predictions, atomic lock, scoring (`10`/`3`/`0`), leaderboard | Done   | `Match.openPrediction` lock before ball 1; prediction-first / `scored_overs`-last |
+| **M5**    | Realtime fan chat, `5/10s` rate limit (`429`), AI moderation (`422`)    | Done   | Sliding-window limiter + 2-layer filter/Gemini moderation                         |
+| **M6**    | Non-blocking AI commentary + grounded Ask with refusals                 | Done   | Batched commentary (<=6 balls, viewers > 0); DB-first Ask + number verifier       |
+| **M7**    | Mobile-first responsive UI, loading/empty/error/offline/a11y states     | Done   | React 19 + Tailwind PWA, bottom tabs, `aria-live`, reconnect & offline banners    |
+| **G1**    | 2-instance WS scale-out with Redis Pub/Sub                              | Done   | Optional `REDIS_URL` EventBus + Redis rate limit + `SimulatorLease`               |
+| **G2**    | 3-highlight AI innings summary on innings end                           | Done   | `innings_summaries` collection + live WS broadcast                                |
+| **Bonus** | Offline PWA scorecard, Wicket Alerts, Voice Ask                         | Done   | `sw.js` + `localStorage` snapshot, `Notification` API alerts, Web Speech mic      |
 
 ---
 
@@ -46,23 +51,23 @@ A real-time, mobile-first cricket match centre with WebSocket ball-by-ball updat
    ```bash
    npm run install:all
    ```
-2. Configure environment variables:
+2. Configure environment variables using [`.env.example`](./.env.example):
    ```bash
    cp .env.example .env
    ```
-   Fill in `.env`:
-   - `MONGODB_URI` — MongoDB Atlas URI (include database name, e.g. `/krikbuzz?retryWrites=true&w=majority`)
-   - `JWT_SECRET` — Long random string for HS256 JWTs
-   - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — Seeded admin account credentials
-   - `GEMINI_API_KEY` — Google AI Studio API key _(optional; deterministic fallbacks run if unset)_
-   - `GEMINI_MODEL` — `gemini-3.6-flash`
+   Variables:
+   - `MONGODB_URI` — MongoDB Atlas URI (include DB name, e.g. `/krikbuzz?retryWrites=true&w=majority`)
+   - `JWT_SECRET` — Long random secret for HS256 JWTs
+   - `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` — Seeded admin account credentials
+   - `DEMO_MAX_OVERS` / `SIM_INTERVAL_MS` / `BALL_TTL_SECONDS` — Simulator cadence (`<= 3000ms`) & 6h TTL
+   - `GEMINI_API_KEY` / `GEMINI_MODEL` — Google AI Studio key _(optional; deterministic fallbacks run if unset)_
    - `REDIS_URL` — Optional Redis URL for multi-instance G1 scaling
-3. Build and run (single origin):
+3. Build and start (single origin):
    ```bash
    npm run build
    npm start
    ```
-   For development with hot reload, run `npm run dev:server` and `npm run dev:client` in two terminals.
+   For local development with hot reload, run `npm run dev:server` and `npm run dev:client` in separate terminals.
 
 ---
 
@@ -84,38 +89,46 @@ npm --prefix server run test:load
 
 ## Deployment
 
-### Render (Full-Stack Single Origin — Live)
+### Render (Backend / Full-Stack Single Origin)
 
 - **Root Directory:** _(leave blank / `.`)_
 - **Build Command:** `npm run install:all && npm run build`
 - **Start Command:** `npm start`
 - **Environment Variables:** `NODE_ENV=production`, `CORS_ORIGIN=*`, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.6-flash` _(and optional `REDIS_URL`)_.
 
-### Vercel (Optional Separate Frontend)
-
-If deploying `client/` separately on Vercel while keeping the backend on Render:
+### Vercel (Frontend)
 
 - **Root Directory:** `client`
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
-- **Environment Variables:**
-  - `VITE_API_URL=https://krikbuzz-abmw.onrender.com`
-  - `VITE_WS_URL=wss://krikbuzz-abmw.onrender.com`
+- **Environment Variables:** `VITE_API_URL=https://krikbuzz-abmw.onrender.com`, `VITE_WS_URL=wss://krikbuzz-abmw.onrender.com`
 
 ---
 
-## API & WebSocket Contract
+## Required API & WebSocket Contract
 
 | Endpoint                                                   | Auth            | Purpose                                                                 |
 | ---------------------------------------------------------- | --------------- | ----------------------------------------------------------------------- |
-| `GET /api/health`                                          | Public          | `{ status: "ok", db, aiMode }`                                          |
+| `GET /api/health`                                          | Public          | `{ "status": "ok", db, aiMode }`                                        |
 | `POST /api/auth/signup`                                    | Public          | `{ email, password, name }` → `201 { token, user }` (role always `fan`) |
 | `POST /api/auth/login`                                     | Public          | `{ email, password }` → `200 { token, user }`                           |
 | `GET /api/matches` · `GET /api/matches/:id`                | Public          | Live match snapshots & innings summaries                                |
-| `GET /api/matches/:id/balls?since=<seq>`                   | Public          | All balls with `seq > since` ordered ascending                          |
-| `WS /ws?matchId=<id>&since=<seq>`                          | Public          | Live ball stream (with ordered replay when `since` is set)              |
+| `GET /api/matches/:id/balls?since=<seq>`                   | Public          | `{ "balls": [...] }` every ball with `seq > since`                      |
+| `WS /ws?matchId=<id>&since=<seq>`                          | Public          | `{ "type": "ball", "seq": N, ... }` live stream + ordered replay        |
 | `POST /api/matches/:id/predictions`                        | Bearer          | `{ innings, over, bucket }` for next open over only (`409` on lock/dup) |
 | `GET /api/matches/:id/leaderboard`                         | Public          | Ranked fan prediction leaderboard                                       |
-| `GET /api/matches/:id/chat` · `POST /api/matches/:id/chat` | Public / Bearer | Realtime chat (`429` at >5/10s, `422` on abuse)                         |
-| `POST /api/matches/:id/ask`                                | Bearer          | `{ question }` → `{ answer, grounded, refused, source }`                |
+| `GET /api/matches/:id/chat` · `POST /api/matches/:id/chat` | Public / Bearer | `{ text }` realtime chat (`429` at >5/10s, `422` on abuse)              |
+| `POST /api/matches/:id/ask`                                | Bearer          | `{ question }` → `{ "answer": "...", grounded, refused, source }`       |
 | `POST /api/matches/:id/simulate`                           | Admin Bearer    | Step, custom delivery, pause/resume, or reset                           |
+
+---
+
+## AI Usage Log
+
+- **In-App AI (Runtime):**
+  - **Commentary (`commentaryBatcher.js`):** Batches up to 6 balls per Gemini call only while WS viewers are connected; falls back to deterministic templates if no key or quota cooldown (`429`) is active.
+  - **Ask the Match (`askEngine.js`):** Answers common stat queries directly from DB code first; sends structured `MATCH_DATA` JSON to Gemini for other questions, verifies all returned numbers against `MATCH_DATA`, and refuses out-of-scope queries.
+  - **Moderation (`moderation.js`):** Fast normalized profanity/slur filter followed by Gemini classification (`422` on abuse).
+  - **Innings Summary (`inningsSummary.js`):** Generates 3 grounded highlights at innings end with deterministic fallback.
+- **Development Workflow:**
+  - Used AI coding assistance (Antigravity / Gemini) for architecture planning, boilerplate scaffolding, UI refinement, unit/contract/load test authoring, and documentation — with every endpoint, test suite, production build, and live Render/Vercel deployment manually verified.

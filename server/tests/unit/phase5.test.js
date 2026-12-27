@@ -248,6 +248,24 @@ describe('Phase 5: Ask the Match DB-first & Guardrails', () => {
     assert.ok(topRes.answer.includes('R. Sharma'));
     assert.ok(topRes.answer.includes('6 runs'));
 
+    const voiceTopScorer = await answerMatchQuestion({
+      question: 'what is the highest score of the batsman',
+      match,
+      cycleBalls,
+      llmCall: async () => ({ ok: false, text: '' }),
+    });
+    assert.equal(voiceTopScorer.source, 'db');
+    assert.ok(voiceTopScorer.answer.includes('R. Sharma'));
+
+    const voiceTopBowler = await answerMatchQuestion({
+      question: 'who is the highest Wicket taker bowler',
+      match,
+      cycleBalls,
+      llmCall: async () => ({ ok: false, text: '' }),
+    });
+    assert.equal(voiceTopBowler.source, 'db');
+    assert.ok(voiceTopBowler.answer.includes('M. Starc'));
+
     const refusedRes = await answerMatchQuestion({
       question: 'What is the weather forecast and ball speed?',
       match,

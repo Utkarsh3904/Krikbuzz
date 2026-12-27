@@ -79,13 +79,30 @@ function buildFacts(match, cycleBalls, summaries = []) {
   };
 }
 
+function findPlayerMatch(questionLower, list) {
+  return list.find((entry) => {
+    const parts = entry.name.toLowerCase().replace(/\./g, '').split(/\s+/);
+    const lastName = parts[parts.length - 1];
+    return (
+      questionLower.includes(entry.name.toLowerCase()) ||
+      (lastName && lastName.length >= 3 && new RegExp(`\\b${lastName}\\b`, 'i').test(questionLower))
+    );
+  });
+}
+
 /**
  * Answers common stat questions directly from DB-derived facts without calling Gemini.
  */
 function tryAnswerFromDb(question, facts) {
-  const q = question.toLowerCase();
+  const q = question.toLowerCase().trim();
 
-  if (/\b(top scorer|highest scorer|most runs|leading run)\b/.test(q)) {
+  // Top / highest run scorer (handles natural voice phrasing)
+  if (
+    /\b(top|highest|best|leading|most)\s+(?:\w+\s+){0,2}(scorer|score|runs?|batsman|batter)\b/.test(
+      q
+    ) ||
+    /\bwho\s+(?:has\s+)?scored\s+(?:the\s+)?most\b/.test(q)
+  ) {
     if (!facts.topScorer || (facts.topScorer.runs === 0 && facts.topScorer.balls === 0)) {
       return 'No runs have been scored yet in this match cycle.';
     }
@@ -93,7 +110,13 @@ function tryAnswerFromDb(question, facts) {
     return `${b.name} (${b.team}) is the top scorer with ${b.runs} runs off ${b.balls} balls (${b.fours} fours, ${b.sixes} sixes, SR ${b.strikeRate}).`;
   }
 
-  if (/\b(top wicket|most wickets|leading wicket|best bowler)\b/.test(q)) {
+  // Top / highest wicket taker (handles natural voice phrasing)
+  if (
+    /\b(top|highest|best|leading|most)\s+(?:\w+\s+){0,2}(wickets?|wicket.?taker|bowler)\b/.test(
+      q
+    ) ||
+    /\bwho\s+(?:has\s+)?(?:taken|got)\s+(?:the\s+)?most\s+wickets?\b/.test(q)
+  ) {
     if (!facts.topWicketTaker || facts.topWicketTaker.wickets === 0) {
       return 'No wickets have fallen yet in this match cycle.';
     }
@@ -101,12 +124,7 @@ function tryAnswerFromDb(question, facts) {
     return `${bw.name} (${bw.team}) leads the bowling with ${bw.wickets} wicket${bw.wickets === 1 ? '' : 's'} for ${bw.runs} runs in ${bw.overs} overs (econ ${bw.economy}).`;
   }
 
-  if (/\b(current score|what is the score|scorecard|how many runs)\b/.test(q)) {
-    const targetPart = facts.target ? ` chasing target ${facts.target}` : '';
-    return `${facts.battingTeam} are ${facts.score.runs}/${facts.score.wickets} in ${facts.score.overs} overs (CRR ${facts.score.runRate})${targetPart}.`;
-  }
-
-  if (/\b(required run rate|rrr|target|need to win)\b/.test(q)) {
+  if (/\b(required run rate|rrr|target|need to win|how many runs needed|chase)\b/.test(q)) {
     if (!facts.target) {
       return `${facts.battingTeam} are batting first in Innings 1 (${facts.score.runs}/${facts.score.wickets} in ${facts.score.overs} overs), so no target is set yet.`;
     }
@@ -114,16 +132,35 @@ function tryAnswerFromDb(question, facts) {
     return `${facts.battingTeam} need ${needed} more runs from the remaining overs to reach target ${facts.target} (RRR ${facts.score.requiredRunRate ?? 0}).`;
   }
 
+  if (
+    /\b(current score|what is the score|whats the score|scorecard|team score|match score)\b/.test(q)
+  ) {
+    const targetPart = facts.target ? ` chasing target ${facts.target}` : '';
+    return `${facts.battingTeam} are ${facts.score.runs}/${facts.score.wickets} in ${facts.score.overs} overs (CRR ${facts.score.runRate})${targetPart}.`;
+  }
+
+  if (/\b(how many overs|current over|which over|overs bowled)\b/.test(q)) {
+    return `${facts.battingTeam} have played ${facts.score.overs} of ${facts.maxOvers} overs (${facts.score.runs}/${facts.score.wickets}).`;
+  }
+
   if (/\b(run rate|crr)\b/.test(q)) {
     return `${facts.battingTeam}'s current run rate is ${facts.score.runRate} (${facts.score.runs}/${facts.score.wickets} in ${facts.score.overs} overs).`;
   }
 
-  if (/\b(who is batting|current batters|striker|non.?striker|partnership)\b/.test(q)) {
+  if (
+    /\b(who is batting|current batters|current batsmen|striker|non.?striker|partnership|on strike)\b/.test(
+      q
+    )
+  ) {
     return `${facts.striker} and ${facts.nonStriker} are at the crease for ${facts.battingTeam}, with a current partnership of ${facts.partnership.runs} runs off ${facts.partnership.balls} balls.`;
   }
 
-  if (/\b(who is bowling|current bowler)\b/.test(q)) {
+  if (/\b(who is bowling|current bowler|bowling now)\b/.test(q)) {
     return `${facts.currentBowler} is currently bowling for ${facts.bowlingTeam}.`;
+  }
+
+  if (/\b(toss|who won the toss|elected to)\b/.test(q)) {
+    return facts.tossInfo || 'Toss information is not recorded.';
   }
 
   if (/\b(extras|wides|no.?balls|byes)\b/.test(q)) {
@@ -138,7 +175,7 @@ function tryAnswerFromDb(question, facts) {
     return `There have been ${fours} fours and ${sixes} sixes hit so far in this match cycle.`;
   }
 
-  if (/\b(fall of wickets|who is out|dismissed|wickets fallen)\b/.test(q)) {
+  if (/\b(fall of wickets|who is out|dismissed|wickets fallen|how many wickets)\b/.test(q)) {
     if (facts.fallOfWickets.length === 0) {
       return `No wickets have fallen yet in ${facts.battingTeam}'s innings.`;
     }
@@ -155,6 +192,18 @@ function tryAnswerFromDb(question, facts) {
     return `Last ball (${facts.lastBall.over} ov): ${facts.lastBall.commentary}`;
   }
 
+  // Player-specific lookup (batter or bowler mentioned by name)
+  const allBatters = [...facts.innings1.batters, ...facts.innings2.batters];
+  const allBowlers = [...facts.innings1.bowlers, ...facts.innings2.bowlers];
+  const matchedBatter = findPlayerMatch(q, allBatters);
+  if (matchedBatter) {
+    return `${matchedBatter.name} scored ${matchedBatter.runs} runs off ${matchedBatter.balls} balls (${matchedBatter.fours} fours, ${matchedBatter.sixes} sixes, SR ${matchedBatter.strikeRate}, ${matchedBatter.dismissal}).`;
+  }
+  const matchedBowler = findPlayerMatch(q, allBowlers);
+  if (matchedBowler) {
+    return `${matchedBowler.name} bowled ${matchedBowler.overs} overs, conceding ${matchedBowler.runs} runs for ${matchedBowler.wickets} wicket${matchedBowler.wickets === 1 ? '' : 's'} (econ ${matchedBowler.economy}).`;
+  }
+
   return null;
 }
 
@@ -165,7 +214,6 @@ function tryAnswerFromDb(question, facts) {
 export function verifyNumbersAgainstFacts(answer, facts) {
   const factsString = JSON.stringify(facts);
   const allowedNumbers = new Set(factsString.match(/\d+(?:\.\d+)?/g) || []);
-  // Also allow integer equivalents of decimals like "6.0" -> "6" and standard cricket constants
   for (const num of [...allowedNumbers]) {
     if (num.includes('.')) {
       const [whole] = num.split('.');

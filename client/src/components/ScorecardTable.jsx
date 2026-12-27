@@ -189,10 +189,7 @@ export function ScorecardTable({ match, previousSummaries = [], loading = false 
           </button>
           {showPreviousSummaries ? (
             <div className="mt-2.5 opacity-80">
-              <SummaryList
-                summaries={previousSummaries}
-                label="Previous cycle innings summaries"
-              />
+              <SummaryList summaries={previousSummaries} label="Previous cycle innings summaries" />
             </div>
           ) : null}
         </div>
