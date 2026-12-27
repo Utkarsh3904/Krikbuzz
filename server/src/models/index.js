@@ -5,3 +5,4 @@ export { Prediction } from './Prediction.js';
 export { ScoredOver } from './ScoredOver.js';
 export { ChatMessage } from './ChatMessage.js';
 export { InningsSummary } from './InningsSummary.js';
+export { SimulatorLease } from './SimulatorLease.js';
