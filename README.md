@@ -60,7 +60,7 @@ A real-time, mobile-first cricket match centre with WebSocket ball-by-ball updat
    - `JWT_SECRET` — Long random secret for HS256 JWTs
    - `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` — Seeded admin account credentials
    - `DEMO_MAX_OVERS` / `SIM_INTERVAL_MS` / `BALL_TTL_SECONDS` — Simulator cadence (`<= 3000ms`) & 6h TTL
-   - `GEMINI_API_KEY` / `GEMINI_MODEL` — Google AI Studio key _(optional; deterministic fallbacks run if unset)_
+   - `GEMINI_API_KEY` / `GEMINI_MODEL` — Google AI Studio key (`gemini-2.5-flash` with fallback to `gemini-3.5-flash-lite` / `gemini-3.8-flash`) _(optional; deterministic fallbacks run if unset)_
    - `REDIS_URL` — Optional Redis URL for multi-instance G1 scaling
 3. Build and start (single origin):
    ```bash
@@ -84,9 +84,10 @@ npm --prefix server run test:load
 - **Production Client Build (`npm run build`):** `vite build` succeeded cleanly
 - **Unit & Contract Suite (`npm test`):** **39 / 39 passing** across 15 suites (auth/roles, 6h TTL & unique indexes, cricket math, predictions/crash-safe scoring, chat rate-limit/moderation, Ask Gemini/DB-first/verifier/refusal, Redis bus & leader lease, security headers, NoSQL-injection & oversized-payload guards)
 - **50-Client WebSocket Load Test (Local `test:load`):** `p50=1.90ms`, `p95=4.86ms`, `max=5.05ms` across 50 concurrent clients x 5 balls (under 1,000 ms), with gap-free, duplicate-free `?since=` reconnect replay.
-- **Live Render Production Verification (`https://krikbuzz-abmw.onrender.com`):**
-  - 50 concurrent live WebSocket connections (`wss://krikbuzz-abmw.onrender.com/ws?matchId=demo`): **50 / 50** connected and received live deliveries; `?since=2047` replayed `[2048..2054]` in exact ascending order with zero gaps or duplicates.
-  - Signup role forcing (`201`, `role: "fan"`), fan `/simulate` block (`403`), prediction lock & duplicate prevention (`201` then `409`), chat abuse block (`422`), and Gemini Q&A (23/24 live match/Hindi/Hinglish/voice questions answered accurately; 6/6 out-of-scope/prompt-injection queries refused).
+- **Live Render & Vercel Production Verification (`https://krikbuzz-abmw.onrender.com` & `https://krikbuzz-sand-sigma.vercel.app`):**
+  - Vercel frontend (`200 OK`, `Barlow` + `#F5F6F7` light theme) & Render security headers (`x-powered-by` omitted, `X-Content-Type-Options: nosniff`).
+  - 50 concurrent live WebSocket connections (`wss://krikbuzz-abmw.onrender.com/ws?matchId=demo`): **50 / 50** connected and received `seq=2501` in real time (`-14.4ms` max delta from `POST /simulate` return); `?since=2497` replayed `[2498, 2499, 2500, 2501, 2502]` in exact ascending order with zero gaps or duplicates.
+  - Signup role forcing (`201`, `role: "fan"`), fan `/simulate` block (`403`), admin bad payload (`400`), prediction lock & duplicate prevention (`201` then `409`), leaderboard (`200`), chat abuse block (`422`), chat rate limit (`[201, 201, 201, 201, 429]`), and Ask (`401` unauthenticated, live Gemini `source: "gemini"` powerplay answer, and `"I'm Krikbuzz's match assistant..."` guardrail refusal).
 
 ### Known Limitations
 
@@ -103,7 +104,7 @@ npm --prefix server run test:load
 - **Root Directory:** _(leave blank / `.`)_
 - **Build Command:** `npm run install:all && npm run build`
 - **Start Command:** `npm start`
-- **Environment Variables:** `NODE_ENV=production`, `CORS_ORIGIN=*`, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.6-flash` _(and optional `REDIS_URL`)_.
+- **Environment Variables:** `NODE_ENV=production`, `CORS_ORIGIN=*`, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash` _(and optional `REDIS_URL`)_.
 
 ### Vercel (Frontend)
 
