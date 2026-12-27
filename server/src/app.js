@@ -11,6 +11,7 @@ import { createPredictionsRouter } from './routes/predictions.js';
 import { createChatRouter } from './routes/chat.js';
 import { createAskRouter } from './routes/ask.js';
 import { createSimulateRouter } from './routes/simulate.js';
+import { createSlidingWindowLimiter } from './middleware/rateLimiter.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp({
@@ -35,11 +36,26 @@ export function createApp({
   );
   app.use(express.json({ limit: '1mb' }));
 
+  const chatLimiter = createSlidingWindowLimiter({
+    maxRequests: 5,
+    windowMs: 10_000,
+    redisClient: eventBus?.redisClient || null,
+  });
+
   app.use('/api/health', healthRouter);
   app.use('/api/auth', createAuthRouter({ UserModel }));
   app.use('/api/matches', createMatchesRouter({ MatchModel, BallModel, InningsSummaryModel }));
   app.use('/api/matches', createPredictionsRouter({ MatchModel, PredictionModel }));
-  app.use('/api/matches', createChatRouter({ MatchModel, ChatMessageModel, eventBus, moderateFn }));
+  app.use(
+    '/api/matches',
+    createChatRouter({
+      MatchModel,
+      ChatMessageModel,
+      eventBus,
+      moderateFn,
+      rateLimiter: chatLimiter,
+    })
+  );
   app.use(
     '/api/matches',
     createAskRouter({ MatchModel, BallModel, InningsSummaryModel, answerFn })

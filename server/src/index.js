@@ -1,8 +1,10 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { config } from './config.js';
 import { connectDb, disconnectDb } from './db.js';
 import { seedDatabase } from './seed.js';
 import { createMatchSimulator } from './simulator/matchSimulator.js';
+import { tryAcquireOrRenewLease, releaseLease } from './simulator/leaderLease.js';
 import { scoreCompletedOver, getMatchLeaderboard } from './cricket/predictions.js';
 import { createCommentaryBatcher } from './ai/commentaryBatcher.js';
 import { generateInningsSummary } from './ai/inningsSummary.js';
@@ -16,7 +18,9 @@ async function start() {
 
   await seedDatabase();
 
-  const eventBus = createEventBus();
+  const instanceId = crypto.randomUUID();
+  const eventBus = createEventBus({ redisUrl: config.redisUrl });
+  console.log(`[realtime] EventBus mode: ${eventBus.mode}`);
   const simulators = new Map();
   let wsHub = null;
 
@@ -31,6 +35,12 @@ async function start() {
         matchId,
         createMatchSimulator({
           matchId,
+          acquireLeadership: () =>
+            tryAcquireOrRenewLease({
+              matchId,
+              ownerId: instanceId,
+              ttlMs: 10_000,
+            }),
           onBall: async (ball, snapshot) => {
             await eventBus.publish(ball.matchId, { type: 'ball', ...ball });
             await eventBus.publish(ball.matchId, { type: 'scorecard', match: snapshot });
@@ -88,6 +98,7 @@ async function start() {
   const shutdown = async (signal) => {
     console.log(`[server] ${signal} received, shutting down...`);
     demoSimulator.stop();
+    await releaseLease({ matchId: 'demo', ownerId: instanceId }).catch(() => {});
     commentaryBatcher.stop();
     await wsHub.close();
     await eventBus.close();
