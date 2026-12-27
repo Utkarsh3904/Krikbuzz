@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     subgraph Clients["Clients (Mobile-First React PWA)"]
-        Web["React 19 + Vite + Tailwind<br/>Scoreboard, Feed, Predict, Chat, Ask"]
+        Web["React 19 + Vite + Tailwind + Motion<br/>Light Sports UI (Barlow / Barlow Condensed)"]
         SW["Service Worker (sw.js)<br/>Offline Shell + Cached Snapshot"]
     end
 
@@ -21,7 +21,7 @@ flowchart LR
     subgraph Storage["Persistence & External Services"]
         Mongo["MongoDB Atlas (Mongoose)<br/>users, matches, balls (6h TTL),<br/>predictions, scored_overs, chat, summaries, leases"]
         Redis["Redis (Optional, G1)<br/>Pub/Sub + Sliding-Window Rate Limit"]
-        Gemini["Google Gemini API<br/>(+ Deterministic Grounded Fallbacks)"]
+        Gemini["Google Gemini API (gemini-2.5-flash + fallback)<br/>(+ Deterministic Grounded Fallbacks)"]
     end
 
     Web -->|"HTTPS REST"| API
