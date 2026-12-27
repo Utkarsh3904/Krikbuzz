@@ -73,40 +73,9 @@ export function ScorecardTable({ match, previousSummaries = [], loading = false 
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedInnings(num)}
-              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${active ? 'bg-[#0B6E4F] text-white' : 'text-[#6B7280] hover:text-[#1A1D21]'
-                }`}
-            >
-              <span>{team}</span>
-              {score ? (
-                <span className="ml-1.5 tabular-nums opacity-90">
-                  {score.runs}/{score.wickets}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Select innings"
-        className="grid grid-cols-2 rounded-lg border border-[#E5E7EB] bg-white p-1"
-      >
-        {[1, 2].map((num) => {
-          const team = match.innings?.[num]?.team || `Innings ${num}`;
-          const score = match.innings?.[num];
-          const active = selectedInnings === num;
-          return (
-            <button
-              key={num}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSelectedInnings(num)}
-              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${active
-                ? 'bg-[#0B6E4F] text-white'
-                : 'text-[#6B7280] hover:text-[#1A1D21]'
-                }`}
+              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${
+                active ? 'bg-[#0B6E4F] text-white' : 'text-[#6B7280] hover:text-[#1A1D21]'
+              }`}
             >
               <span>{team}</span>
               {score ? (

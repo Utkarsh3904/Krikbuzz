@@ -100,8 +100,16 @@ export default function App() {
       ]);
 
       const m = matchRes.match;
+      const sinceSeq = Math.max(0, (m.latestSeq ?? 0) - 160);
+      const ballsRes = await apiRequest(`/api/matches/${MATCH_ID}/balls?since=${sinceSeq}`).catch(
+        () => ({ balls: m.recentBalls || [] })
+      );
+      const hydratedBalls = (ballsRes.balls?.length ? ballsRes.balls : m.recentBalls || []).sort(
+        (a, b) => b.seq - a.seq
+      );
+
       setMatch(m);
-      setBalls([...(m.recentBalls || [])].sort((a, b) => b.seq - a.seq));
+      setBalls(hydratedBalls.slice(0, 200));
       setInitialSeq(m.latestSeq ?? 0);
       setLeaderboard(lbRes.leaderboard || []);
       setChatMessages(chatRes.messages || []);
@@ -146,7 +154,7 @@ export default function App() {
     onBall: (ball) => {
       setBalls((prev) => {
         if (prev.some((b) => b.seq === ball.seq)) return prev;
-        return [ball, ...prev].slice(0, 80);
+        return [ball, ...prev].slice(0, 200);
       });
       notifyWicket(ball);
     },
@@ -180,6 +188,11 @@ export default function App() {
     },
     onLeaderboard: (rows) => {
       setLeaderboard(rows || []);
+      if (auth.token) {
+        apiRequest(`/api/matches/${MATCH_ID}/predictions/me`, { token: auth.token })
+          .then((data) => setMyPredictions(data.predictions || []))
+          .catch(() => {});
+      }
     },
     onInningsSummary: (summary) => {
       setMatch((prev) => {
