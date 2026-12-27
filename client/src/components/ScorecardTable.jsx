@@ -73,9 +73,8 @@ export function ScorecardTable({ match, previousSummaries = [], loading = false 
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedInnings(num)}
-              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${
-                active ? 'bg-[#0B6E4F] text-white' : 'text-[#6B7280] hover:text-[#1A1D21]'
-              }`}
+              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${active ? 'bg-[#0B6E4F] text-white' : 'text-[#6B7280] hover:text-[#1A1D21]'
+                }`}
             >
               <span>{team}</span>
               {score ? (
@@ -104,9 +103,10 @@ export function ScorecardTable({ match, previousSummaries = [], loading = false 
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedInnings(num)}
-              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${
-                active ? 'bg-[#0B6E4F] text-white' : 'text-[#6B7280] hover:text-[#1A1D21]'
-              }`}
+              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${active
+                ? 'bg-[#0B6E4F] text-white'
+                : 'text-[#6B7280] hover:text-[#1A1D21]'
+                }`}
             >
               <span>{team}</span>
               {score ? (
