@@ -1,5 +1,12 @@
-const CACHE_NAME = 'krikbuzz-shell-v2';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'krikbuzz-shell-v3';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/logo.png',
+  '/favicon-32.png',
+  '/icon-192.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -26,12 +33,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never intercept WebSocket or API mutations/streams
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) {
     return;
   }
 
-  // Network-first for navigation so updates arrive immediately, falling back to cached shell offline
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -45,7 +50,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for static assets
   event.respondWith(
     caches.match(request).then(
       (cached) =>

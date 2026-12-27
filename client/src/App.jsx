@@ -156,6 +156,8 @@ export default function App() {
           if (prev.summaries?.length > 0) {
             setPreviousSummaries((old) => [...prev.summaries, ...old].slice(0, 4));
           }
+          setChatMessages([]);
+          setLeaderboard([]);
           return { ...snapshot, summaries: [] };
         }
         return {
@@ -198,6 +200,10 @@ export default function App() {
         return { ...prev, summaries: [...filtered, summary] };
       });
     },
+    onMatchCycle: ({ leaderboard: freshBoard }) => {
+      setChatMessages([]);
+      setLeaderboard(freshBoard || []);
+    },
   });
 
   function handleAuthSuccess(token, user) {
@@ -236,10 +242,12 @@ export default function App() {
       <header className="sticky top-0 z-30 h-14 border-b border-[#E5E7EB] bg-white">
         <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-3 px-4">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0B6E4F] text-xs font-bold tracking-tight text-white">
-                KB
-              </span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src="/logo.png"
+                alt="Krikbuzz Live logo"
+                className="h-8 w-8 shrink-0 rounded-lg object-contain"
+              />
               <h1 className="text-base font-bold tracking-tight text-[#1A1D21] truncate">
                 Krikbuzz Live
               </h1>

@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { formatBallOver, getEventChipClass } from './Scoreboard.jsx';
 
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'wickets', label: 'Wickets' },
+  { id: 'boundaries', label: 'Boundaries' },
+];
+
 function groupBallsByOver(balls) {
   const groups = [];
   const byKey = new Map();
@@ -94,7 +100,14 @@ function OverGroupList({ groups }) {
   );
 }
 
+function applyBallFilter(list, filter) {
+  if (filter === 'wickets') return list.filter((b) => b.isWicket);
+  if (filter === 'boundaries') return list.filter((b) => b.runsBat === 4 || b.runsBat === 6);
+  return list;
+}
+
 export function BallFeed({ balls, previousBalls = [], loading }) {
+  const [filter, setFilter] = useState('all');
   const [showPrevious, setShowPrevious] = useState(false);
 
   if (loading) {
@@ -113,14 +126,38 @@ export function BallFeed({ balls, previousBalls = [], loading }) {
     );
   }
 
-  const currentGroups = groupBallsByOver(balls || []);
-  const previousGroups = groupBallsByOver(previousBalls || []);
+  const filteredCurrent = applyBallFilter(balls || [], filter);
+  const currentGroups = groupBallsByOver(filteredCurrent);
+  const previousGroups = groupBallsByOver(applyBallFilter(previousBalls || [], filter));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
+      <div role="group" aria-label="Filter commentary" className="flex items-center gap-2">
+        {FILTERS.map((f) => {
+          const active = filter === f.id;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id)}
+              aria-pressed={active}
+              className={`min-h-[36px] rounded-lg border px-3 py-1 text-xs font-semibold transition ${
+                active
+                  ? 'border-[#0B6E4F] bg-[#0B6E4F] text-white'
+                  : 'border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#1A1D21]'
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+      </div>
+
       {currentGroups.length === 0 ? (
         <div className="rounded-lg border border-[#E5E7EB] bg-white p-6 text-center text-sm text-[#6B7280]">
-          Waiting for the first delivery of this match.
+          {filter === 'all'
+            ? 'Waiting for the first delivery of this match.'
+            : `No ${filter} recorded yet in this match.`}
         </div>
       ) : (
         <OverGroupList groups={currentGroups} />

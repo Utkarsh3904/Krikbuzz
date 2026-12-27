@@ -56,7 +56,7 @@ async function start() {
               actualRuns,
             });
             if (!scored.alreadyScored) {
-              const leaderboard = await getMatchLeaderboard({ matchId: id });
+              const leaderboard = await getMatchLeaderboard({ matchId: id, cycle });
               await eventBus.publish(id, {
                 type: 'over_scored',
                 cycle,
@@ -65,7 +65,7 @@ async function start() {
                 actualRuns,
                 actualBucket: scored.actualBucket,
               });
-              await eventBus.publish(id, { type: 'leaderboard', leaderboard });
+              await eventBus.publish(id, { type: 'leaderboard', cycle, leaderboard });
             }
           },
           onInningsComplete: async ({ matchId: id, cycle, innings, battingTeam, balls }) => {
@@ -77,6 +77,13 @@ async function start() {
               balls,
             });
             await eventBus.publish(id, { type: 'innings_summary', summary });
+          },
+          onCycleReset: async (freshMatch) => {
+            await eventBus.publish(freshMatch._id, {
+              type: 'match_cycle',
+              cycle: freshMatch.cycle,
+              leaderboard: [],
+            });
           },
         })
       );

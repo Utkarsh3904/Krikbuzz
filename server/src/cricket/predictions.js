@@ -96,11 +96,16 @@ export async function scoreCompletedOver({
 }
 
 /**
- * Aggregates the live leaderboard directly from scored predictions.
+ * Aggregates the live leaderboard directly from scored predictions for the active cycle.
  */
-export async function getMatchLeaderboard({ matchId, PredictionModel = Prediction }) {
+export async function getMatchLeaderboard({ matchId, cycle = null, PredictionModel = Prediction }) {
+  const matchFilter = { matchId, status: 'scored' };
+  if (cycle !== null && cycle !== undefined) {
+    matchFilter.cycle = cycle;
+  }
+
   const rows = await PredictionModel.aggregate([
-    { $match: { matchId, status: 'scored' } },
+    { $match: matchFilter },
     {
       $group: {
         _id: '$userId',

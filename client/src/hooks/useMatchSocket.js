@@ -15,6 +15,7 @@ export function useMatchSocket({
   onChat,
   onLeaderboard,
   onInningsSummary,
+  onMatchCycle,
 }) {
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | offline
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
@@ -29,6 +30,7 @@ export function useMatchSocket({
     onChat,
     onLeaderboard,
     onInningsSummary,
+    onMatchCycle,
   });
 
   useEffect(() => {
@@ -39,6 +41,7 @@ export function useMatchSocket({
       onChat,
       onLeaderboard,
       onInningsSummary,
+      onMatchCycle,
     };
   });
 
@@ -93,6 +96,8 @@ export function useMatchSocket({
             cb.onLeaderboard?.(msg.leaderboard);
           } else if (msg.type === 'innings_summary') {
             cb.onInningsSummary?.(msg.summary);
+          } else if (msg.type === 'match_cycle') {
+            cb.onMatchCycle?.(msg);
           }
         } catch {
           // Ignore malformed frames

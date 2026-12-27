@@ -15,17 +15,18 @@ export function createChatRouter({
 
   router.get('/:id/chat', async (req, res, next) => {
     try {
-      const match = await MatchModel.findById(req.params.id).select('_id').lean();
+      const match = await MatchModel.findById(req.params.id).select('_id cycle').lean();
       if (!match) {
         return res.status(404).json({ error: 'Match not found' });
       }
 
-      const recent = await ChatMessageModel.find({ matchId: req.params.id })
+      const cycle = match.cycle || 1;
+      const recent = await ChatMessageModel.find({ matchId: req.params.id, cycle })
         .sort({ createdAt: -1 })
         .limit(50)
         .lean();
 
-      return res.json({ messages: recent.reverse() });
+      return res.json({ cycle, messages: recent.reverse() });
     } catch (err) {
       return next(err);
     }
@@ -39,7 +40,7 @@ export function createChatRouter({
         return res.status(400).json({ error: 'Chat text must be between 1 and 500 characters' });
       }
 
-      const match = await MatchModel.findById(req.params.id).select('_id').lean();
+      const match = await MatchModel.findById(req.params.id).select('_id cycle').lean();
       if (!match) {
         return res.status(404).json({ error: 'Match not found' });
       }
@@ -52,8 +53,10 @@ export function createChatRouter({
         });
       }
 
+      const cycle = match.cycle || 1;
       const saved = await ChatMessageModel.create({
         matchId: req.params.id,
+        cycle,
         userId: req.user.id,
         userName: req.user.name,
         userRole: req.user.role,

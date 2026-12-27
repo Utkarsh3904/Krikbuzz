@@ -88,17 +88,18 @@ export function createPredictionsRouter({ MatchModel = Match, PredictionModel = 
 
   router.get('/:id/leaderboard', async (req, res, next) => {
     try {
-      const match = await MatchModel.findById(req.params.id).select('_id').lean();
+      const match = await MatchModel.findById(req.params.id).select('_id cycle').lean();
       if (!match) {
         return res.status(404).json({ error: 'Match not found' });
       }
 
       const leaderboard = await getMatchLeaderboard({
         matchId: req.params.id,
+        cycle: match.cycle || 1,
         PredictionModel,
       });
 
-      return res.json({ leaderboard });
+      return res.json({ cycle: match.cycle || 1, leaderboard });
     } catch (err) {
       return next(err);
     }

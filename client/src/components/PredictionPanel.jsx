@@ -24,6 +24,7 @@ export function PredictionPanel({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const activeCycle = openPrediction?.cycle;
   const currentMatchPred = openPrediction
     ? myPredictions.find(
         (p) =>
@@ -32,6 +33,13 @@ export function PredictionPanel({
           p.over === openPrediction.over
       )
     : null;
+
+  const currentCyclePicks = activeCycle
+    ? myPredictions.filter((p) => p.cycle === activeCycle)
+    : myPredictions;
+  const previousCyclePicks = activeCycle
+    ? myPredictions.filter((p) => p.cycle !== activeCycle)
+    : [];
 
   async function submitBucket(bucket) {
     if (!token || !user) {
@@ -98,7 +106,11 @@ export function PredictionPanel({
             Exact <strong className="text-[#0B6E4F]">10 pts</strong> · Adjacent{' '}
             <strong className="text-[#C4600A]">3 pts</strong>
           </span>
-          <span className="tabular-nums">Ball {legalBallsInOver}/6 in current over</span>
+          <span className="tabular-nums">
+            {isLocked
+              ? 'Locked until next over opens'
+              : `Locks when Over ${openPrediction.over} starts (${6 - legalBallsInOver} balls left)`}
+          </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
@@ -148,13 +160,13 @@ export function PredictionPanel({
         ) : null}
         {success ? <p className="text-xs font-medium text-[#0B6E4F]">{success}</p> : null}
 
-        {myPredictions.length > 0 ? (
+        {currentCyclePicks.length > 0 ? (
           <div className="border-t border-[#E5E7EB] pt-3 space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-              Recent Picks
+              Current Match Picks
             </p>
             <ul className="divide-y divide-[#E5E7EB]">
-              {myPredictions.slice(0, 4).map((p) => (
+              {currentCyclePicks.slice(0, 4).map((p) => (
                 <li
                   key={p._id}
                   className="flex items-center justify-between py-1.5 text-xs tabular-nums"
@@ -178,13 +190,25 @@ export function PredictionPanel({
             </ul>
           </div>
         ) : null}
+
+        {previousCyclePicks.length > 0 ? (
+          <div className="border-t border-[#E5E7EB] pt-2.5">
+            <p className="text-[11px] font-medium text-[#6B7280]">
+              Previous match picks: {previousCyclePicks.length} archived
+            </p>
+          </div>
+        ) : null}
       </section>
 
       <section
         aria-label="Prediction leaderboard"
         className="rounded-lg border border-[#E5E7EB] bg-white p-4"
       >
-        <h3 className="text-sm font-bold text-[#1A1D21]">Leaderboard</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-[#1A1D21]">Match Leaderboard</h3>
+          <span className="text-[11px] font-medium text-[#6B7280]">Current match</span>
+        </div>
+
         {loading && (!leaderboard || leaderboard.length === 0) ? (
           <div className="mt-3 space-y-2 animate-pulse">
             <div className="h-6 bg-[#E5E7EB] rounded" />
@@ -192,27 +216,43 @@ export function PredictionPanel({
           </div>
         ) : !leaderboard || leaderboard.length === 0 ? (
           <p className="mt-2 text-xs text-[#6B7280]">
-            No scored predictions yet. Predict an over to join the standings.
+            No scored predictions yet in this match. Predict an over to climb the standings.
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-[#E5E7EB]">
-            {leaderboard.slice(0, 10).map((row) => (
-              <li
-                key={row.userId}
-                className="flex items-center justify-between py-2 text-xs tabular-nums"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F5F6F7] border border-[#E5E7EB] text-[11px] font-bold text-[#1A1D21]">
-                    {row.rank}
-                  </span>
-                  <span className="font-semibold text-[#1A1D21] truncate">{row.name}</span>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-[#6B7280]">{row.exactHits} exact</span>
-                  <span className="font-bold text-[#0B6E4F]">{row.points} pts</span>
-                </div>
-              </li>
-            ))}
+            {leaderboard.slice(0, 10).map((row) => {
+              const isMe = user && row.userId === user.id;
+              return (
+                <li
+                  key={row.userId}
+                  className={`flex items-center justify-between py-2 px-2 -mx-2 rounded text-xs tabular-nums ${
+                    isMe ? 'bg-[#0B6E4F]/8' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-bold ${
+                        isMe
+                          ? 'border-[#0B6E4F] bg-[#0B6E4F] text-white'
+                          : 'border-[#E5E7EB] bg-[#F5F6F7] text-[#1A1D21]'
+                      }`}
+                    >
+                      {row.rank}
+                    </span>
+                    <span className="font-semibold text-[#1A1D21] truncate">
+                      {row.name}
+                      {isMe ? (
+                        <span className="ml-1.5 text-[10px] font-bold text-[#0B6E4F]">(You)</span>
+                      ) : null}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-[#6B7280]">{row.exactHits} exact</span>
+                    <span className="font-bold text-[#0B6E4F]">{row.points} pts</span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

@@ -19,15 +19,60 @@ export function formatBallOver(ball) {
   return `${ball.over - 1}.${ball.ballInOver}`;
 }
 
+function TeamFlag({ team }) {
+  const name = (team || '').toLowerCase();
+  if (name.includes('india')) {
+    return (
+      <svg
+        viewBox="0 0 24 16"
+        aria-hidden="true"
+        className="h-3.5 w-5 rounded-[2px] border border-[#E5E7EB] shrink-0"
+      >
+        <rect width="24" height="5.33" y="0" fill="#FF9933" />
+        <rect width="24" height="5.34" y="5.33" fill="#FFFFFF" />
+        <rect width="24" height="5.33" y="10.67" fill="#138808" />
+        <circle cx="12" cy="8" r="1.8" fill="none" stroke="#000080" strokeWidth="0.8" />
+      </svg>
+    );
+  }
+  if (name.includes('australia')) {
+    return (
+      <svg
+        viewBox="0 0 24 16"
+        aria-hidden="true"
+        className="h-3.5 w-5 rounded-[2px] border border-[#E5E7EB] shrink-0"
+      >
+        <rect width="24" height="16" fill="#012169" />
+        <rect width="10" height="7" fill="#012169" />
+        <path d="M0 3.5h10M5 0v7" stroke="#FFFFFF" strokeWidth="1.5" />
+        <path d="M0 3.5h10M5 0v7" stroke="#C8102E" strokeWidth="0.8" />
+        <circle cx="17" cy="5" r="1" fill="#FFFFFF" />
+        <circle cx="19" cy="10" r="1" fill="#FFFFFF" />
+        <circle cx="15" cy="11" r="1.2" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  return (
+    <span className="inline-flex h-4 w-5 items-center justify-center rounded-[2px] border border-[#E5E7EB] bg-[#F5F6F7] text-[9px] font-bold text-[#1A1D21] shrink-0">
+      {(team || 'TM').slice(0, 3).toUpperCase()}
+    </span>
+  );
+}
+
 export function CompactScoreBar({ match }) {
   if (!match) return null;
+
+  const activeInnings = match.innings?.[match.currentInnings] || {};
+  const runsNeeded = match.target ? Math.max(0, match.target - (match.score?.runs ?? 0)) : null;
+  const ballsLeft = Math.max(0, (match.maxOvers || 10) * 6 - (activeInnings.legalBalls ?? 0));
 
   return (
     <div
       aria-label="Compact scoreboard"
       className="sticky top-14 z-20 border-b border-[#E5E7EB] bg-white px-4 py-2.5 flex items-center justify-between gap-3"
     >
-      <div className="flex items-baseline gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
+        <TeamFlag team={match.battingTeam} />
         <span className="text-sm font-semibold text-[#1A1D21] truncate">{match.battingTeam}</span>
         <span className="font-score text-xl font-bold text-[#1A1D21]">
           {match.score?.runs ?? 0}/{match.score?.wickets ?? 0}
@@ -37,10 +82,13 @@ export function CompactScoreBar({ match }) {
         </span>
       </div>
       <div className="flex items-center gap-3 text-xs text-[#6B7280] tabular-nums shrink-0">
-        <span>CRR {(match.score?.runRate ?? 0).toFixed(2)}</span>
-        {match.target ? (
-          <span className="font-semibold text-[#0B6E4F]">Target {match.target}</span>
-        ) : null}
+        {runsNeeded !== null ? (
+          <span className="font-semibold text-[#0B6E4F]">
+            Need {runsNeeded} off {ballsLeft}b
+          </span>
+        ) : (
+          <span>CRR {(match.score?.runRate ?? 0).toFixed(2)}</span>
+        )}
       </div>
     </div>
   );
@@ -60,6 +108,8 @@ export function Scoreboard({ match, recentBalls }) {
     );
   }
 
+  const inn1 = match.innings?.[1] || {};
+  const inn2 = match.innings?.[2] || {};
   const activeInnings = match.innings?.[match.currentInnings] || {};
   const batters = activeInnings.batters || [];
   const bowlers = activeInnings.bowlers || [];
@@ -68,6 +118,9 @@ export function Scoreboard({ match, recentBalls }) {
   const bowlerStats = bowlers.find((bw) => bw.name === activeInnings.currentBowler);
   const lastSix = (recentBalls || []).slice(0, 6).reverse();
   const scoreKey = `${match.currentInnings}-${match.score?.runs ?? 0}-${match.score?.wickets ?? 0}`;
+
+  const runsNeeded = match.target ? Math.max(0, match.target - (match.score?.runs ?? 0)) : null;
+  const ballsRemaining = Math.max(0, (match.maxOvers || 10) * 6 - (activeInnings.legalBalls ?? 0));
 
   return (
     <section
@@ -82,12 +135,51 @@ export function Scoreboard({ match, recentBalls }) {
         <span className="truncate">{match.tossInfo}</span>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+      {/* Both teams summary row */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-2.5 text-xs">
+        <div className="flex items-center gap-2">
+          <TeamFlag team={match.teamA} />
+          <span
+            className={
+              match.currentInnings === 1 ? 'font-bold text-[#1A1D21]' : 'font-medium text-[#6B7280]'
+            }
+          >
+            {match.shortA || match.teamA}
+          </span>
+          <span className="font-score text-base font-bold text-[#1A1D21]">
+            {inn1.runs ?? 0}/{inn1.wickets ?? 0}
+          </span>
+          <span className="text-[#6B7280] tabular-nums">({inn1.overs ?? '0.0'})</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <TeamFlag team={match.teamB} />
+          <span
+            className={
+              match.currentInnings === 2 ? 'font-bold text-[#1A1D21]' : 'font-medium text-[#6B7280]'
+            }
+          >
+            {match.shortB || match.teamB}
+          </span>
+          {match.currentInnings === 2 || (inn2.legalBalls ?? 0) > 0 ? (
+            <>
+              <span className="font-score text-base font-bold text-[#1A1D21]">
+                {inn2.runs ?? 0}/{inn2.wickets ?? 0}
+              </span>
+              <span className="text-[#6B7280] tabular-nums">({inn2.overs ?? '0.0'})</span>
+            </>
+          ) : (
+            <span className="text-[#6B7280]">Yet to bat</span>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-[#6B7280]">
-            <strong className="text-[#1A1D21] font-semibold">{match.battingTeam}</strong> vs{' '}
-            {match.bowlingTeam}
-          </p>
+          <div className="flex items-center gap-2">
+            <TeamFlag team={match.battingTeam} />
+            <p className="text-sm font-semibold text-[#1A1D21]">{match.battingTeam} Batting</p>
+          </div>
           <div className="mt-1 flex items-baseline gap-2.5">
             <motion.span
               key={scoreKey}
@@ -132,9 +224,10 @@ export function Scoreboard({ match, recentBalls }) {
         </div>
       </div>
 
-      {match.result ? (
-        <p className="mt-3 border-t border-[#E5E7EB] pt-2 text-xs font-medium text-[#0B6E4F]">
-          Last match result: {match.result}
+      {runsNeeded !== null ? (
+        <p className="mt-2 text-xs font-semibold text-[#0B6E4F] tabular-nums">
+          {match.battingTeam} need {runsNeeded} run{runsNeeded === 1 ? '' : 's'} from{' '}
+          {ballsRemaining} ball{ballsRemaining === 1 ? '' : 's'} to win
         </p>
       ) : null}
 

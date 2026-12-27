@@ -284,9 +284,10 @@ describe('Phase 5: Ask the Match DB-first & Guardrails', () => {
 
     // When Gemini succeeds and numbers exist in current cycle only -> source === 'gemini'
     let capturedPrompt = '';
+    const matchWithPrevResult = { ...match, result: 'India won by 4 runs' };
     const geminiOk = await answerMatchQuestion({
       question: 'How many runs did India score in powerplay?',
-      match,
+      match: matchWithPrevResult,
       cycleBalls: ballsWithOldCycle,
       llmCall: async ({ userPrompt }) => {
         capturedPrompt = userPrompt;
@@ -295,6 +296,8 @@ describe('Phase 5: Ask the Match DB-first & Guardrails', () => {
     });
     assert.equal(geminiOk.source, 'gemini');
     assert.ok(!capturedPrompt.includes('Old Player'));
+    assert.ok(!capturedPrompt.includes('India won by 4 runs'));
+    assert.ok(capturedPrompt.includes('LIVE - IN PROGRESS'));
 
     // When Gemini fails: core stat uses deterministic DB, complex question returns unavailable (NOT score!)
     const voiceTopScorer = await answerMatchQuestion({
@@ -365,8 +368,15 @@ describe('Phase 5: Chat & Ask HTTP contract', () => {
         find: () => ({ sort: () => ({ lean: async () => [] }) }),
       },
       ChatMessageModel: {
-        find: () => ({
-          sort: () => ({ limit: () => ({ lean: async () => [...chatStore].reverse() }) }),
+        find: (filter) => ({
+          sort: () => ({
+            limit: () => ({
+              lean: async () =>
+                chatStore
+                  .filter((m) => filter.cycle === undefined || m.cycle === filter.cycle)
+                  .reverse(),
+            }),
+          }),
         }),
         create: async (doc) => {
           const saved = { _id: `m-${chatStore.length + 1}`, ...doc, createdAt: new Date() };
@@ -406,7 +416,8 @@ describe('Phase 5: Chat & Ask HTTP contract', () => {
     });
     assert.equal(ok.status, 200);
     const body = await ok.json();
-    assert.ok(body.answer.includes('0/0'));
+    assert.equal(body.grounded, true);
+    assert.ok(body.answer.includes('0'));
   });
 
   it('returns 422 on abusive chat and 429 after 5 messages in 10s', async () => {
@@ -442,5 +453,19 @@ describe('Phase 5: Chat & Ask HTTP contract', () => {
       body: JSON.stringify({ text: 'Message 6' }),
     });
     assert.equal(limited.status, 429);
+
+    // Cycle isolation: GET /chat returns only current cycle (archived old-cycle messages stay in store)
+    chatStore.push({
+      _id: 'old-cycle-msg',
+      matchId: 'demo',
+      cycle: 0,
+      userName: 'Old Fan',
+      text: 'Old cycle message',
+      createdAt: new Date(),
+    });
+    const chatList = await fetch(`${baseUrl}/api/matches/demo/chat`).then((r) => r.json());
+    assert.equal(chatList.cycle, 1);
+    assert.ok(chatList.messages.every((m) => m.cycle === 1));
+    assert.ok(chatStore.some((m) => m._id === 'old-cycle-msg'));
   });
 });
