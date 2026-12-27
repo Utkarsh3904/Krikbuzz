@@ -36,7 +36,7 @@ export const config = {
   ballTtlSeconds: Number(process.env.BALL_TTL_SECONDS || 6 * 60 * 60),
   gemini: {
     apiKey: process.env.GEMINI_API_KEY || '',
-    model: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
+    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   },
   redisUrl: process.env.REDIS_URL || '',
 };

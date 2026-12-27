@@ -1,87 +1,112 @@
 import { config } from '../config.js';
 
-const featureCooldownUntil = new Map();
+const cooldownUntil = new Map();
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
+function getCandidateModels() {
+  const list = [config.gemini.model, ...FALLBACK_MODELS].filter(Boolean);
+  return [...new Set(list)];
+}
 
 /**
- * Calls Google Gemini REST API with per-feature quota isolation so a 429 on
- * commentary never blocks Ask the Match or chat moderation.
+ * Calls Google Gemini REST API with per-(feature, model) quota isolation
+ * and automatic model fallback if a model hits 429 or 404.
  */
 export async function generateGeminiText({
   feature = 'default',
   systemPrompt = '',
   userPrompt,
   temperature = 0.2,
-  maxOutputTokens = 300,
-  timeoutMs = 4000,
+  maxOutputTokens = 450,
+  timeoutMs = 7000,
   fetchImpl = globalThis.fetch,
 } = {}) {
   if (!config.gemini.apiKey) {
     return { ok: false, reason: 'no_api_key', text: '' };
   }
 
-  const now = Date.now();
-  const cooldownUntil = featureCooldownUntil.get(feature) || 0;
-  if (now < cooldownUntil) {
-    return { ok: false, reason: 'cooldown', text: '' };
-  }
+  const models = getCandidateModels();
+  let lastReason = 'unavailable';
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  for (const model of models) {
+    const key = `${feature}:${model}`;
+    if (Date.now() < (cooldownUntil.get(key) || 0)) {
+      lastReason = 'cooldown';
+      continue;
+    }
 
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      config.gemini.model
-    )}:generateContent?key=${encodeURIComponent(config.gemini.apiKey)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    const body = {
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(config.gemini.apiKey)}`;
+
+      const generationConfig = {
         temperature,
         maxOutputTokens,
-      },
-    };
+      };
+      if (model.startsWith('gemini-2.5')) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
 
-    if (systemPrompt) {
-      body.systemInstruction = { parts: [{ text: systemPrompt }] };
+      const body = {
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig,
+      };
+
+      if (systemPrompt) {
+        body.systemInstruction = { parts: [{ text: systemPrompt }] };
+      }
+
+      const res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      if (res.status === 429) {
+        cooldownUntil.set(key, Date.now() + 60_000);
+        lastReason = 'quota_exceeded';
+        continue;
+      }
+
+      if (res.status === 404) {
+        cooldownUntil.set(key, Date.now() + 300_000);
+        lastReason = 'model_not_found';
+        continue;
+      }
+
+      if (!res.ok) {
+        lastReason = `http_${res.status}`;
+        continue;
+      }
+
+      const data = await res.json();
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || '')
+          .join('')
+          .trim() || '';
+
+      if (!text) {
+        lastReason = 'empty_response';
+        continue;
+      }
+
+      return { ok: true, reason: 'ok', model, text };
+    } catch (err) {
+      lastReason = err?.name === 'AbortError' ? 'timeout' : 'network_error';
+    } finally {
+      clearTimeout(timer);
     }
-
-    const res = await fetchImpl(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (res.status === 429) {
-      // Isolate quota cooldown to this specific feature only (60s)
-      featureCooldownUntil.set(feature, Date.now() + 60_000);
-      return { ok: false, reason: 'quota_exceeded', text: '' };
-    }
-
-    if (!res.ok) {
-      return { ok: false, reason: `http_${res.status}`, text: '' };
-    }
-
-    const data = await res.json();
-    const text =
-      data?.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || '')
-        .join('')
-        .trim() || '';
-
-    if (!text) {
-      return { ok: false, reason: 'empty_response', text: '' };
-    }
-
-    return { ok: true, reason: 'ok', text };
-  } catch (err) {
-    const reason = err?.name === 'AbortError' ? 'timeout' : 'network_error';
-    return { ok: false, reason, text: '' };
-  } finally {
-    clearTimeout(timer);
   }
+
+  return { ok: false, reason: lastReason, text: '' };
 }
 
 export function resetGeminiCooldowns() {
-  featureCooldownUntil.clear();
+  cooldownUntil.clear();
 }

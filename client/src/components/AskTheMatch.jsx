@@ -149,8 +149,24 @@ export function AskTheMatch({ matchId, user, token, onRequireAuth }) {
               <p className="font-medium text-slate-400">Q: {item.question}</p>
               <p className="text-slate-100 leading-relaxed">{item.answer}</p>
               <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                <span className={item.refused ? 'text-amber-300' : 'text-emerald-400'}>
-                  {item.refused ? 'Refused (out of scope)' : `Verified (${item.source})`}
+                <span
+                  className={
+                    item.refused
+                      ? 'text-amber-300'
+                      : item.source === 'unavailable'
+                        ? 'text-rose-300'
+                        : item.source === 'gemini'
+                          ? 'text-indigo-300'
+                          : 'text-emerald-400'
+                  }
+                >
+                  {item.refused
+                    ? 'Out of scope / Unavailable'
+                    : item.source === 'gemini'
+                      ? 'AI Generated (Gemini)'
+                      : item.source === 'db'
+                        ? 'Deterministic Fallback (Live DB)'
+                        : 'AI Temporarily Unavailable'}
                 </span>
               </div>
             </div>
