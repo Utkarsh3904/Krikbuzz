@@ -1,23 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-function SummaryList({ summaries, label }) {
+function SummaryBlock({ summaries, label }) {
   return (
-    <section aria-label={label} className="space-y-2.5">
+    <section aria-label={label} className="space-y-2">
       {summaries.map((sum) => (
         <div
           key={`${sum.cycle}-${sum.innings}`}
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5"
+          className="rounded-lg border border-[#E5E7EB] bg-white p-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-emerald-300">
-              Cycle #{sum.cycle} · Innings {sum.innings} Summary · {sum.battingTeam}
+            <h3 className="text-sm font-bold text-[#0B6E4F]">
+              Innings {sum.innings} Summary · {sum.battingTeam}
             </h3>
-            <span className="text-[10px] uppercase tracking-wider text-emerald-400/80">
-              {sum.source}
-            </span>
           </div>
-          <p className="mt-1 text-xs font-medium text-slate-200">{sum.headline}</p>
-          <ul className="mt-2 space-y-1 text-xs text-slate-300 list-disc list-inside">
+          <p className="mt-1 text-sm font-medium text-[#1A1D21]">{sum.headline}</p>
+          <ul className="mt-2 space-y-1 text-xs text-[#6B7280] list-disc list-inside">
             {sum.highlights?.map((item, idx) => (
               <li key={idx}>{item}</li>
             ))}
@@ -29,167 +26,213 @@ function SummaryList({ summaries, label }) {
 }
 
 export function ScorecardTable({ match, previousSummaries = [], loading = false }) {
+  const [selectedInnings, setSelectedInnings] = useState(1);
   const [showPreviousSummaries, setShowPreviousSummaries] = useState(false);
+
+  useEffect(() => {
+    if (match?.currentInnings) {
+      setSelectedInnings(match.currentInnings);
+    }
+  }, [match?.currentInnings, match?.cycle]);
 
   if (loading && !match) {
     return (
       <div className="space-y-3" aria-label="Loading scorecard">
-        <div className="h-40 rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse" />
-        <div className="h-32 rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse" />
+        <div className="h-44 rounded-lg border border-[#E5E7EB] bg-white animate-pulse" />
+        <div className="h-36 rounded-lg border border-[#E5E7EB] bg-white animate-pulse" />
       </div>
     );
   }
 
   if (!match) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
-        Scorecard unavailable right now.
+      <div className="rounded-lg border border-[#E5E7EB] bg-white p-6 text-center text-sm text-[#6B7280]">
+        Scorecard is currently unavailable.
       </div>
     );
   }
 
   const currentSummaries = (match.summaries || []).filter((s) => s.cycle === match.cycle);
-  const inningsList = [1, 2].filter(
-    (num) => match.innings?.[num]?.batters?.length > 0 || num === match.currentInnings
-  );
+  const inn = match.innings?.[selectedInnings];
 
   return (
     <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="Select innings"
+        className="grid grid-cols-2 rounded-lg border border-[#E5E7EB] bg-white p-1"
+      >
+        {[1, 2].map((num) => {
+          const team = match.innings?.[num]?.team || `Innings ${num}`;
+          const score = match.innings?.[num];
+          const active = selectedInnings === num;
+          return (
+            <button
+              key={num}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelectedInnings(num)}
+              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${
+                active ? 'bg-[#0B6E4F] text-white' : 'text-[#6B7280] hover:text-[#1A1D21]'
+              }`}
+            >
+              <span>{team}</span>
+              {score ? (
+                <span className="ml-1.5 tabular-nums opacity-90">
+                  {score.runs}/{score.wickets}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Select innings"
+        className="grid grid-cols-2 rounded-lg border border-[#E5E7EB] bg-white p-1"
+      >
+        {[1, 2].map((num) => {
+          const team = match.innings?.[num]?.team || `Innings ${num}`;
+          const score = match.innings?.[num];
+          const active = selectedInnings === num;
+          return (
+            <button
+              key={num}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelectedInnings(num)}
+              className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-semibold transition ${
+                active
+                  ? 'bg-[#0B6E4F] text-white'
+                  : 'text-[#6B7280] hover:text-[#1A1D21]'
+              }`}
+            >
+              <span>{team}</span>
+              {score ? (
+                <span className="ml-1.5 tabular-nums opacity-90">
+                  {score.runs}/{score.wickets}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
       {currentSummaries.length > 0 ? (
-        <SummaryList summaries={currentSummaries} label="Current cycle innings summaries" />
+        <SummaryBlock summaries={currentSummaries} label="Innings summaries" />
       ) : null}
 
-      {inningsList.map((num) => {
-        const inn = match.innings[num];
-        return (
-          <section
-            key={num}
-            aria-label={`Innings ${num} Scorecard`}
-            className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden"
-          >
-            <div className="flex items-center justify-between bg-slate-900 px-3.5 py-2.5 border-b border-slate-800">
-              <h3 className="text-sm font-semibold text-white">
-                {inn.team} · Innings {num}
-              </h3>
-              <span className="text-sm font-bold text-emerald-300 tabular-nums">
-                {inn.runs}/{inn.wickets} ({inn.overs} ov)
-              </span>
-            </div>
+      {inn ? (
+        <section
+          aria-label={`Innings ${selectedInnings} Scorecard`}
+          className="rounded-lg border border-[#E5E7EB] bg-white overflow-hidden"
+        >
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[#E5E7EB]">
+            <h3 className="text-sm font-bold text-[#1A1D21]">
+              {inn.team} · Innings {selectedInnings}
+            </h3>
+            <span className="font-score text-lg font-bold text-[#0B6E4F]">
+              {inn.runs}/{inn.wickets} ({inn.overs} ov)
+            </span>
+          </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950/60 text-slate-400 uppercase text-[10px]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F5F6F7] text-[#6B7280] uppercase text-[11px] border-b border-[#E5E7EB]">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Batter</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">R</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">B</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">4s</th>
+                  <th className="px-2 py-2.5 text-right font-semibold">6s</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">SR</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E7EB] tabular-nums">
+                {inn.batters.length === 0 ? (
                   <tr>
-                    <th className="px-3.5 py-2">Batter</th>
-                    <th className="px-2 py-2 text-right">R</th>
-                    <th className="px-2 py-2 text-right">B</th>
-                    <th className="px-2 py-2 text-right">4s</th>
-                    <th className="px-2 py-2 text-right">6s</th>
-                    <th className="px-3.5 py-2 text-right">SR</th>
+                    <td colSpan={6} className="px-4 py-4 text-[#6B7280]">
+                      Innings has not started yet.
+                    </td>
+                  </tr>
+                ) : (
+                  inn.batters.map((b) => (
+                    <tr key={b.name}>
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold text-[#1A1D21]">{b.name}</div>
+                        <div className="text-[11px] text-[#6B7280]">{b.dismissal}</div>
+                      </td>
+                      <td className="px-2 py-2.5 text-right font-bold text-[#1A1D21]">{b.runs}</td>
+                      <td className="px-2 py-2.5 text-right text-[#6B7280]">{b.balls}</td>
+                      <td className="px-2 py-2.5 text-right text-[#6B7280]">{b.fours}</td>
+                      <td className="px-2 py-2.5 text-right text-[#6B7280]">{b.sixes}</td>
+                      <td className="px-4 py-2.5 text-right text-[#6B7280]">{b.strikeRate}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="px-4 py-2.5 bg-[#F5F6F7] border-t border-[#E5E7EB] text-xs text-[#6B7280] flex flex-wrap justify-between gap-2">
+            <span>
+              Extras <strong className="text-[#1A1D21]">{inn.extras?.total ?? 0}</strong> (wd{' '}
+              {inn.extras?.wides ?? 0}, nb {inn.extras?.noballs ?? 0}, b {inn.extras?.byes ?? 0}, lb{' '}
+              {inn.extras?.legbyes ?? 0})
+            </span>
+            <span className="tabular-nums">CRR {inn.runRate?.toFixed(2)}</span>
+          </div>
+
+          {inn.bowlers.length > 0 ? (
+            <div className="overflow-x-auto border-t border-[#E5E7EB]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F5F6F7] text-[#6B7280] uppercase text-[11px] border-b border-[#E5E7EB]">
+                  <tr>
+                    <th className="px-4 py-2.5 font-semibold">Bowler</th>
+                    <th className="px-2 py-2.5 text-right font-semibold">O</th>
+                    <th className="px-2 py-2.5 text-right font-semibold">M</th>
+                    <th className="px-2 py-2.5 text-right font-semibold">R</th>
+                    <th className="px-2 py-2.5 text-right font-semibold">W</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">Econ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70 tabular-nums">
-                  {inn.batters.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-3.5 py-3 text-slate-500">
-                        Innings not started yet.
+                <tbody className="divide-y divide-[#E5E7EB] tabular-nums">
+                  {inn.bowlers.map((bw) => (
+                    <tr key={bw.name}>
+                      <td className="px-4 py-2.5 font-semibold text-[#1A1D21]">{bw.name}</td>
+                      <td className="px-2 py-2.5 text-right text-[#6B7280]">{bw.overs}</td>
+                      <td className="px-2 py-2.5 text-right text-[#6B7280]">{bw.maidens}</td>
+                      <td className="px-2 py-2.5 text-right text-[#6B7280]">{bw.runs}</td>
+                      <td className="px-2 py-2.5 text-right font-bold text-[#D92D20]">
+                        {bw.wickets}
                       </td>
+                      <td className="px-4 py-2.5 text-right text-[#6B7280]">{bw.economy}</td>
                     </tr>
-                  ) : (
-                    inn.batters.map((b) => (
-                      <tr key={b.name} className="hover:bg-slate-800/30">
-                        <td className="px-3.5 py-2">
-                          <div className="font-medium text-slate-100">{b.name}</div>
-                          <div className="text-[11px] text-slate-400">{b.dismissal}</div>
-                        </td>
-                        <td className="px-2 py-2 text-right font-semibold text-white">{b.runs}</td>
-                        <td className="px-2 py-2 text-right text-slate-300">{b.balls}</td>
-                        <td className="px-2 py-2 text-right text-slate-300">{b.fours}</td>
-                        <td className="px-2 py-2 text-right text-slate-300">{b.sixes}</td>
-                        <td className="px-3.5 py-2 text-right text-slate-300">{b.strikeRate}</td>
-                      </tr>
-                    ))
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>
-
-            <div className="px-3.5 py-2 bg-slate-950/40 border-t border-slate-800 text-xs text-slate-400 flex flex-wrap justify-between gap-2">
-              <span>
-                Extras: <strong className="text-slate-200">{inn.extras?.total ?? 0}</strong> (wd{' '}
-                {inn.extras?.wides ?? 0}, nb {inn.extras?.noballs ?? 0}, b {inn.extras?.byes ?? 0},
-                lb {inn.extras?.legbyes ?? 0})
-              </span>
-              <span>CRR: {inn.runRate?.toFixed(2)}</span>
-            </div>
-
-            {inn.bowlers.length > 0 ? (
-              <div className="overflow-x-auto border-t border-slate-800">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-950/60 text-slate-400 uppercase text-[10px]">
-                    <tr>
-                      <th className="px-3.5 py-2">Bowler</th>
-                      <th className="px-2 py-2 text-right">O</th>
-                      <th className="px-2 py-2 text-right">M</th>
-                      <th className="px-2 py-2 text-right">R</th>
-                      <th className="px-2 py-2 text-right">W</th>
-                      <th className="px-3.5 py-2 text-right">Econ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70 tabular-nums">
-                    {inn.bowlers.map((bw) => (
-                      <tr key={bw.name}>
-                        <td className="px-3.5 py-2 font-medium text-slate-200">{bw.name}</td>
-                        <td className="px-2 py-2 text-right text-slate-300">{bw.overs}</td>
-                        <td className="px-2 py-2 text-right text-slate-300">{bw.maidens}</td>
-                        <td className="px-2 py-2 text-right text-slate-300">{bw.runs}</td>
-                        <td className="px-2 py-2 text-right font-semibold text-amber-300">
-                          {bw.wickets}
-                        </td>
-                        <td className="px-3.5 py-2 text-right text-slate-300">{bw.economy}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-          </section>
-        );
-      })}
-
-      {previousSummaries.length > 0 ? (
-        <div className="pt-2 border-t border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => setShowPreviousSummaries((v) => !v)}
-            aria-expanded={showPreviousSummaries}
-            className="w-full rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:border-slate-700 flex items-center justify-between"
-          >
-            <span>Previous Cycle Summaries ({previousSummaries.length})</span>
-            <span>{showPreviousSummaries ? 'Hide' : 'Show'}</span>
-          </button>
-          {showPreviousSummaries ? (
-            <div className="mt-2.5 opacity-80">
-              <SummaryList summaries={previousSummaries} label="Previous cycle innings summaries" />
-            </div>
           ) : null}
-        </div>
+        </section>
       ) : null}
 
       {previousSummaries.length > 0 ? (
-        <div className="pt-2 border-t border-slate-800/80">
+        <div>
           <button
             type="button"
             onClick={() => setShowPreviousSummaries((v) => !v)}
             aria-expanded={showPreviousSummaries}
-            className="w-full rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:border-slate-700 flex items-center justify-between"
+            className="min-h-[44px] w-full rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-semibold text-[#6B7280] hover:text-[#1A1D21] flex items-center justify-between"
           >
-            <span>Previous Cycle Summaries ({previousSummaries.length})</span>
+            <span>Previous Match Summaries ({previousSummaries.length})</span>
             <span>{showPreviousSummaries ? 'Hide' : 'Show'}</span>
           </button>
           {showPreviousSummaries ? (
-            <div className="mt-2.5 opacity-80">
-              <SummaryList summaries={previousSummaries} label="Previous cycle innings summaries" />
+            <div className="mt-2 opacity-85">
+              <SummaryBlock summaries={previousSummaries} label="Previous match summaries" />
             </div>
           ) : null}
         </div>

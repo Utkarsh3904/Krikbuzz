@@ -1,19 +1,41 @@
 @import 'tailwindcss';
 
+:root {
+  --kb-bg: #f5f6f7;
+  --kb-card: #ffffff;
+  --kb-text: #1a1d21;
+  --kb-muted: #6b7280;
+  --kb-border: #e5e7eb;
+  --kb-primary: #0b6e4f;
+  --kb-wicket: #d92d20;
+  --kb-four: #1570ef;
+  --kb-six: #c4600a;
+}
+
 @layer base {
+  html,
   body {
+    background-color: var(--kb-bg);
+    color: var(--kb-text);
     font-family:
-      Inter,
+      'Barlow',
       ui-sans-serif,
       system-ui,
       -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      Roboto,
       sans-serif;
+    overflow-x: hidden;
   }
+}
+
+.font-score {
+  font-family: 'Barlow Condensed', 'Barlow', ui-sans-serif, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

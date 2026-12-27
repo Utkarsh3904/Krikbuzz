@@ -1,22 +1,45 @@
 import { useState } from 'react';
-import { getEventChipClass } from './Scoreboard.jsx';
+import { motion } from 'motion/react';
+import { formatBallOver, getEventChipClass } from './Scoreboard.jsx';
 
-function BallCard({ ball }) {
-  const isHighlight = ball.isWicket || ball.runsBat === 4 || ball.runsBat === 6;
+function groupBallsByOver(balls) {
+  const groups = [];
+  const byKey = new Map();
 
+  for (const ball of balls) {
+    const key = `${ball.innings}-${ball.over}`;
+    if (!byKey.has(key)) {
+      const group = {
+        key,
+        innings: ball.innings,
+        over: ball.over,
+        runs: 0,
+        wickets: 0,
+        balls: [],
+      };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    const g = byKey.get(key);
+    g.balls.push(ball);
+    g.runs += ball.totalRuns || 0;
+    if (ball.isWicket) g.wickets += 1;
+  }
+
+  return groups;
+}
+
+function BallRow({ ball }) {
   return (
-    <li
-      className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
-        ball.isWicket
-          ? 'border-rose-500/40 bg-rose-950/20'
-          : isHighlight
-            ? 'border-emerald-500/30 bg-slate-900/90'
-            : 'border-slate-800/90 bg-slate-900/70 hover:border-slate-700'
-      }`}
+    <motion.li
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18 }}
+      className="flex items-start gap-3 px-4 py-3"
     >
-      <div className="flex flex-col items-center shrink-0 w-11">
-        <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-          {ball.displayOver}
+      <div className="flex flex-col items-center shrink-0 w-10 pt-0.5">
+        <span className="text-xs font-semibold text-[#6B7280] tabular-nums">
+          {formatBallOver(ball)}
         </span>
         <span
           className={`mt-1 inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-xs font-bold tabular-nums ${getEventChipClass(
@@ -29,75 +52,95 @@ function BallCard({ ball }) {
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium text-slate-400 truncate">
+          <p className="text-xs font-semibold text-[#6B7280] truncate">
             {ball.bowler} to {ball.batter}
           </p>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {ball.commentarySource === 'gemini' ? (
-              <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                AI
-              </span>
-            ) : null}
-            <span className="text-[11px] text-slate-500 tabular-nums">
-              {ball.scoreSnapshot?.runs ?? 0}/{ball.scoreSnapshot?.wickets ?? 0}
-            </span>
-          </div>
+          <span className="text-xs font-semibold text-[#1A1D21] tabular-nums shrink-0">
+            {ball.scoreSnapshot?.runs ?? 0}/{ball.scoreSnapshot?.wickets ?? 0}
+          </span>
         </div>
-        <p className="mt-1 text-sm text-slate-100 leading-snug">{ball.commentary}</p>
+        <p className="mt-1 text-sm text-[#1A1D21] leading-snug">{ball.commentary}</p>
       </div>
-    </li>
+    </motion.li>
   );
 }
 
-export function BallFeed({ balls, previousBalls = [], currentCycle, loading }) {
+function OverGroupList({ groups }) {
+  return (
+    <div className="space-y-3">
+      {groups.map((group) => (
+        <section
+          key={group.key}
+          aria-label={`Innings ${group.innings} Over ${group.over}`}
+          className="rounded-lg border border-[#E5E7EB] bg-white overflow-hidden"
+        >
+          <div className="flex items-center justify-between bg-[#F5F6F7] px-4 py-2 border-b border-[#E5E7EB] text-xs">
+            <span className="font-bold text-[#1A1D21]">
+              Over {group.over} · Innings {group.innings}
+            </span>
+            <span className="font-semibold text-[#6B7280] tabular-nums">
+              {group.runs} run{group.runs === 1 ? '' : 's'}
+              {group.wickets > 0 ? ` · ${group.wickets} wkt${group.wickets === 1 ? '' : 's'}` : ''}
+            </span>
+          </div>
+          <ul className="divide-y divide-[#E5E7EB]">
+            {group.balls.map((ball) => (
+              <BallRow key={ball.seq} ball={ball} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function BallFeed({ balls, previousBalls = [], loading }) {
   const [showPrevious, setShowPrevious] = useState(false);
 
   if (loading) {
     return (
-      <div className="space-y-2.5" aria-label="Loading commentary">
-        {[1, 2, 3, 4].map((i) => (
+      <div className="space-y-3" aria-label="Loading commentary">
+        {[1, 2, 3].map((i) => (
           <div
             key={i}
-            className="h-16 rounded-xl border border-slate-800 bg-slate-900/60 animate-pulse"
-          />
+            className="h-24 rounded-lg border border-[#E5E7EB] bg-white p-4 animate-pulse space-y-2"
+          >
+            <div className="h-3 w-28 bg-[#E5E7EB] rounded" />
+            <div className="h-4 w-3/4 bg-[#E5E7EB] rounded" />
+          </div>
         ))}
       </div>
     );
   }
 
+  const currentGroups = groupBallsByOver(balls || []);
+  const previousGroups = groupBallsByOver(previousBalls || []);
+
   return (
-    <div className="space-y-3">
-      {!balls || balls.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
-          {currentCycle
-            ? `Cycle #${currentCycle} just started — waiting for the first delivery…`
-            : 'No deliveries recorded yet. Live balls will appear here every few seconds.'}
+    <div className="space-y-4">
+      {currentGroups.length === 0 ? (
+        <div className="rounded-lg border border-[#E5E7EB] bg-white p-6 text-center text-sm text-[#6B7280]">
+          Waiting for the first delivery of this match.
         </div>
       ) : (
-        <ul className="space-y-2" aria-label="Current match commentary">
-          {balls.map((ball) => (
-            <BallCard key={ball.seq} ball={ball} />
-          ))}
-        </ul>
+        <OverGroupList groups={currentGroups} />
       )}
 
-      {previousBalls.length > 0 ? (
-        <div className="pt-2 border-t border-slate-800/80">
+      {previousGroups.length > 0 ? (
+        <div>
           <button
             type="button"
             onClick={() => setShowPrevious((v) => !v)}
             aria-expanded={showPrevious}
-            className="w-full rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 hover:border-slate-700 flex items-center justify-between"
+            className="min-h-[44px] w-full rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-semibold text-[#6B7280] hover:text-[#1A1D21] flex items-center justify-between"
           >
-            <span>Previous Match Cycle Deliveries ({previousBalls.length})</span>
+            <span>Previous Match Commentary ({previousBalls.length} balls)</span>
             <span>{showPrevious ? 'Hide' : 'Show'}</span>
           </button>
           {showPrevious ? (
-            <ul className="mt-2 space-y-2 opacity-75" aria-label="Previous cycle commentary">
-              {previousBalls.map((ball) => (
-                <BallCard key={ball.seq} ball={ball} />
-              ))}
-            </ul>
+            <div className="mt-3 opacity-85">
+              <OverGroupList groups={previousGroups} />
+            </div>
           ) : null}
         </div>
       ) : null}

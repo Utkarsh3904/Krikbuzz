@@ -82,8 +82,17 @@ npm --prefix server run test:load
 
 - **ESLint + Prettier:** 0 errors, 0 warnings across `server/` and `client/`
 - **Production Client Build (`npm run build`):** `vite build` succeeded cleanly
-- **Unit & Contract Suite (`npm test`):** **35 / 35 passing** across 14 suites (auth/roles, 6h TTL & unique indexes, cricket math, predictions/crash-safe scoring, chat rate-limit/moderation, Ask DB-first/verifier/refusal, Redis bus & leader lease)
-- **50-Client WebSocket Load Test (`npm --prefix server run test:load`):** `p50=1.96ms`, `p95=3.93ms`, `max=4.15ms` across 50 concurrent clients x 5 balls (well under the 1,000 ms budget), with gap-free, duplicate-free `?since=` reconnect replay for disconnected clients.
+- **Unit & Contract Suite (`npm test`):** **39 / 39 passing** across 15 suites (auth/roles, 6h TTL & unique indexes, cricket math, predictions/crash-safe scoring, chat rate-limit/moderation, Ask Gemini/DB-first/verifier/refusal, Redis bus & leader lease, security headers, NoSQL-injection & oversized-payload guards)
+- **50-Client WebSocket Load Test (Local `test:load`):** `p50=1.90ms`, `p95=4.86ms`, `max=5.05ms` across 50 concurrent clients x 5 balls (under 1,000 ms), with gap-free, duplicate-free `?since=` reconnect replay.
+- **Live Render Production Verification (`https://krikbuzz-abmw.onrender.com`):**
+  - 50 concurrent live WebSocket connections (`wss://krikbuzz-abmw.onrender.com/ws?matchId=demo`): **50 / 50** connected and received live deliveries; `?since=2047` replayed `[2048..2054]` in exact ascending order with zero gaps or duplicates.
+  - Signup role forcing (`201`, `role: "fan"`), fan `/simulate` block (`403`), prediction lock & duplicate prevention (`201` then `409`), chat abuse block (`422`), and Gemini Q&A (23/24 live match/Hindi/Hinglish/voice questions answered accurately; 6/6 out-of-scope/prompt-injection queries refused).
+
+### Known Limitations
+
+- `server/` uses `mongoose@^8.10.1` (`npm audit` reports 2 critical advisories in the underlying `mongodb` `< 7.9` driver; fixing requires a major upgrade to `mongoose@9`). `root` and `client/` have **0 vulnerabilities**.
+- Render free tier sleeps after 15 minutes of inactivity (first request after idle incurs a ~30–50 s cold start).
+- Browser UI interactions (Web Speech mic, Notification API prompt, offline PWA DevTools toggle) require manual verification in a local browser.
 
 ---
 

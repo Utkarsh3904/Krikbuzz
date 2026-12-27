@@ -27,6 +27,18 @@ export function createApp({
   getSimulator,
 } = {}) {
   const app = express();
+  app.disable('x-powered-by');
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
+    if (config.nodeEnv === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   app.use(
     cors({
@@ -42,8 +54,22 @@ export function createApp({
     redisClient: eventBus?.redisClient || null,
   });
 
+  const authLimiter = createSlidingWindowLimiter({
+    maxRequests: 30,
+    windowMs: 60_000,
+    keyFn: (req) => `auth:${req.ip}`,
+    redisClient: eventBus?.redisClient || null,
+  });
+
+  const askLimiter = createSlidingWindowLimiter({
+    maxRequests: 30,
+    windowMs: 60_000,
+    keyFn: (req) => `ask:${req.user?.id || req.ip}`,
+    redisClient: eventBus?.redisClient || null,
+  });
+
   app.use('/api/health', healthRouter);
-  app.use('/api/auth', createAuthRouter({ UserModel }));
+  app.use('/api/auth', authLimiter, createAuthRouter({ UserModel }));
   app.use('/api/matches', createMatchesRouter({ MatchModel, BallModel, InningsSummaryModel }));
   app.use('/api/matches', createPredictionsRouter({ MatchModel, PredictionModel }));
   app.use(
@@ -56,11 +82,7 @@ export function createApp({
       rateLimiter: chatLimiter,
     })
   );
-  app.use(
-    '/api/matches',
-    createAskRouter({ MatchModel, BallModel, InningsSummaryModel, answerFn })
-  );
-  app.use('/api/matches', createChatRouter({ MatchModel, ChatMessageModel, eventBus, moderateFn }));
+  app.use('/api/matches/:id/ask', askLimiter);
   app.use(
     '/api/matches',
     createAskRouter({ MatchModel, BallModel, InningsSummaryModel, answerFn })
