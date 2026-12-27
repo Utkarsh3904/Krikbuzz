@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { Lock, CheckCircle2 } from 'lucide-react';
 import { apiRequest } from '../api.js';
 
 const BUCKETS = [
-  { value: '0-5', label: '0–5 runs', hint: 'Tight over' },
-  { value: '6-10', label: '6–10 runs', hint: 'Balanced over' },
-  { value: '11+', label: '11+ runs', hint: 'Big over' },
+  { value: '0-5', label: '0–5', hint: 'Tight' },
+  { value: '6-10', label: '6–10', hint: 'Balanced' },
+  { value: '11+', label: '11+', hint: 'Big over' },
 ];
 
 export function PredictionPanel({
@@ -37,7 +38,7 @@ export function PredictionPanel({
       onRequireAuth();
       return;
     }
-    if (!openPrediction || openPrediction.locked) return;
+    if (!openPrediction || openPrediction.locked || currentMatchPred) return;
 
     setSubmitting(true);
     setError('');
@@ -53,7 +54,7 @@ export function PredictionPanel({
           bucket,
         },
       });
-      setSuccess(`Locked in ${bucket} for Over ${openPrediction.over}!`);
+      setSuccess(`Pick locked: ${bucket} runs for Over ${openPrediction.over}.`);
       onPredicted(data.prediction);
     } catch (err) {
       setError(err.message || 'Could not submit prediction');
@@ -62,144 +63,153 @@ export function PredictionPanel({
     }
   }
 
+  const isLocked = !openPrediction || openPrediction.locked;
+  const stateBadge = currentMatchPred
+    ? { text: `Selected: ${currentMatchPred.bucket}`, cls: 'bg-[#0B6E4F]/10 text-[#0B6E4F]' }
+    : isLocked
+      ? {
+          text: `Over ${openPrediction?.over ?? '-'} Locked`,
+          cls: 'bg-[#D92D20]/10 text-[#D92D20]',
+        }
+      : {
+          text: `Inn ${openPrediction.innings} · Over ${openPrediction.over} Open`,
+          cls: 'bg-[#0B6E4F]/10 text-[#0B6E4F]',
+        };
+
   return (
     <div className="space-y-4">
       <section
         aria-label="Over prediction"
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5"
+        className="rounded-lg border border-[#E5E7EB] bg-white p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-white">Predict Next Over</h3>
-          {openPrediction ? (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                openPrediction.locked
-                  ? 'bg-rose-500/15 text-rose-300'
-                  : 'bg-emerald-500/15 text-emerald-300'
-              }`}
-            >
-              {openPrediction.locked
-                ? `Inn ${openPrediction.innings} Ov ${openPrediction.over} Locked`
-                : `Inn ${openPrediction.innings} · Over ${openPrediction.over} Open`}
-            </span>
-          ) : null}
+          <h3 className="text-sm font-bold text-[#1A1D21]">Predict Next Over</h3>
+          <span
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold ${stateBadge.cls}`}
+          >
+            {isLocked && !currentMatchPred ? <Lock className="h-3 w-3" /> : null}
+            {currentMatchPred ? <CheckCircle2 className="h-3 w-3" /> : null}
+            {stateBadge.text}
+          </span>
         </div>
 
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
           <span>
-            Exact = <strong className="text-emerald-300">10 pts</strong> · Adjacent ={' '}
-            <strong className="text-amber-300">3 pts</strong>
+            Exact <strong className="text-[#0B6E4F]">10 pts</strong> · Adjacent{' '}
+            <strong className="text-[#C4600A]">3 pts</strong>
           </span>
-          <span className="tabular-nums text-[11px] text-slate-400">
-            Current over: {legalBallsInOver}/6 balls
-          </span>
+          <span className="tabular-nums">Ball {legalBallsInOver}/6 in current over</span>
         </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {BUCKETS.map((b) => {
-            const picked = currentMatchPred?.bucket === b.value;
-            const disabled =
-              submitting || !openPrediction || openPrediction.locked || Boolean(currentMatchPred);
+            const isSelected = currentMatchPred?.bucket === b.value;
+            const disabled = submitting || isLocked || Boolean(currentMatchPred);
             return (
               <button
                 key={b.value}
                 type="button"
                 disabled={disabled}
                 onClick={() => submitBucket(b.value)}
-                className={`rounded-xl border p-2.5 text-center transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
-                  picked
-                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                className={`min-h-[52px] rounded-lg border px-2 py-2 text-center transition focus:outline-none focus:ring-2 focus:ring-[#0B6E4F] ${
+                  isSelected
+                    ? 'border-[#0B6E4F] bg-[#0B6E4F] text-white'
                     : disabled
-                      ? 'border-slate-800 bg-slate-900/50 text-slate-500 cursor-not-allowed'
-                      : 'border-slate-700 bg-slate-800/80 text-slate-100 hover:border-emerald-500/60 hover:bg-slate-800'
+                      ? 'border-[#E5E7EB] bg-[#F5F6F7] text-[#9CA3AF] cursor-not-allowed'
+                      : 'border-[#E5E7EB] bg-white text-[#1A1D21] hover:border-[#0B6E4F]'
                 }`}
               >
-                <div className="text-sm font-bold">{b.label}</div>
-                <div className="text-[10px] text-slate-400">{b.hint}</div>
+                <div className="font-score text-lg font-bold leading-tight">{b.label}</div>
+                <div className={`text-[11px] ${isSelected ? 'text-white/90' : 'text-[#6B7280]'}`}>
+                  {b.hint}
+                </div>
               </button>
             );
           })}
         </div>
 
         {!user ? (
-          <p className="mt-2 text-[11px] text-slate-400">
+          <p className="text-xs text-[#6B7280]">
             <button
               type="button"
               onClick={onRequireAuth}
-              className="text-emerald-400 underline hover:text-emerald-300"
+              className="font-semibold text-[#0B6E4F] underline hover:opacity-80"
             >
               Sign in
             </button>{' '}
-            to lock your prediction before the over starts.
-          </p>
-        ) : currentMatchPred ? (
-          <p className="mt-2 text-[11px] text-emerald-300">
-            Your pick <strong>{currentMatchPred.bucket}</strong> is locked for Over{' '}
-            {currentMatchPred.over}.
+            to submit your prediction before the over begins.
           </p>
         ) : null}
 
         {error ? (
-          <p role="alert" className="mt-2 text-xs text-rose-400">
+          <p role="alert" className="text-xs font-medium text-[#D92D20]">
             {error}
           </p>
         ) : null}
-        {success ? <p className="mt-2 text-xs text-emerald-400">{success}</p> : null}
+        {success ? <p className="text-xs font-medium text-[#0B6E4F]">{success}</p> : null}
 
         {myPredictions.length > 0 ? (
-          <div className="mt-3 border-t border-slate-800 pt-2.5 space-y-1">
-            <p className="text-[11px] font-medium text-slate-400">Your Recent Picks</p>
-            {myPredictions.slice(0, 4).map((p) => (
-              <div
-                key={p._id}
-                className="flex items-center justify-between text-xs text-slate-300 tabular-nums"
-              >
-                <span>
-                  C{p.cycle} · I{p.innings} Ov{p.over}: <strong>{p.bucket}</strong>
-                </span>
-                {p.status === 'scored' ? (
-                  <span className="text-emerald-300 font-semibold">
-                    +{p.pointsAwarded} pts ({p.actualRuns}r)
+          <div className="border-t border-[#E5E7EB] pt-3 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+              Recent Picks
+            </p>
+            <ul className="divide-y divide-[#E5E7EB]">
+              {myPredictions.slice(0, 4).map((p) => (
+                <li
+                  key={p._id}
+                  className="flex items-center justify-between py-1.5 text-xs tabular-nums"
+                >
+                  <span className="text-[#1A1D21]">
+                    Inn {p.innings} · Over {p.over}: <strong>{p.bucket}</strong>
                   </span>
-                ) : (
-                  <span className="text-slate-500">Pending</span>
-                )}
-              </div>
-            ))}
+                  {p.status === 'scored' ? (
+                    <span
+                      className={`font-bold ${
+                        p.pointsAwarded > 0 ? 'text-[#0B6E4F]' : 'text-[#6B7280]'
+                      }`}
+                    >
+                      +{p.pointsAwarded} pts ({p.actualRuns} runs)
+                    </span>
+                  ) : (
+                    <span className="text-[#6B7280]">Pending</span>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
       </section>
 
       <section
         aria-label="Prediction leaderboard"
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5"
+        className="rounded-lg border border-[#E5E7EB] bg-white p-4"
       >
-        <h3 className="text-sm font-semibold text-white">Leaderboard</h3>
+        <h3 className="text-sm font-bold text-[#1A1D21]">Leaderboard</h3>
         {loading && (!leaderboard || leaderboard.length === 0) ? (
-          <div className="mt-2 space-y-2 animate-pulse">
-            <div className="h-6 bg-slate-800 rounded" />
-            <div className="h-6 bg-slate-800 rounded" />
+          <div className="mt-3 space-y-2 animate-pulse">
+            <div className="h-6 bg-[#E5E7EB] rounded" />
+            <div className="h-6 bg-[#E5E7EB] rounded" />
           </div>
         ) : !leaderboard || leaderboard.length === 0 ? (
-          <p className="mt-2 text-xs text-slate-400">
-            No scored predictions yet. Predict an over to climb the board!
+          <p className="mt-2 text-xs text-[#6B7280]">
+            No scored predictions yet. Predict an over to join the standings.
           </p>
         ) : (
-          <ul className="mt-2 divide-y divide-slate-800/80">
+          <ul className="mt-2 divide-y divide-[#E5E7EB]">
             {leaderboard.slice(0, 10).map((row) => (
               <li
                 key={row.userId}
                 className="flex items-center justify-between py-2 text-xs tabular-nums"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-slate-300">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F5F6F7] border border-[#E5E7EB] text-[11px] font-bold text-[#1A1D21]">
                     {row.rank}
                   </span>
-                  <span className="font-medium text-slate-100 truncate">{row.name}</span>
+                  <span className="font-semibold text-[#1A1D21] truncate">{row.name}</span>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-slate-400">{row.exactHits} exact</span>
-                  <span className="font-bold text-emerald-300">{row.points} pts</span>
+                  <span className="text-[#6B7280]">{row.exactHits} exact</span>
+                  <span className="font-bold text-[#0B6E4F]">{row.points} pts</span>
                 </div>
               </li>
             ))}
