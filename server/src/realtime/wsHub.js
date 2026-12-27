@@ -20,7 +20,7 @@ export function createWsHub({
   BallModel = Ball,
   heartbeatMs = 25000,
 } = {}) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const roomViewers = new Map();
 
   function addViewer(matchId, ws) {

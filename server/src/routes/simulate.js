@@ -34,6 +34,17 @@ export function createSimulateRouter({ getSimulator } = {}) {
           req.body.batter !== undefined ||
           req.body.bowler !== undefined);
 
+      if (hasCustomBall) {
+        const rawRuns = req.body.runs ?? req.body.runsBat ?? 0;
+        if (!Number.isInteger(rawRuns) || rawRuns < 0 || rawRuns > 6) {
+          return res.status(400).json({ error: 'runs must be an integer between 0 and 6' });
+        }
+        const allowedExtras = ['wide', 'noball', 'bye', 'legbye', null, undefined];
+        if (!allowedExtras.includes(req.body.extrasType)) {
+          return res.status(400).json({ error: 'Invalid extrasType' });
+        }
+      }
+
       const result = await sim.bowlNextBall(hasCustomBall ? req.body : null);
       if (!result) {
         return res.status(409).json({ error: 'Simulator step already in progress' });
